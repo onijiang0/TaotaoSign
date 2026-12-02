@@ -411,6 +411,10 @@ class D11Task(private val singleTitle: String? = null, private val bound: D11Bou
                 TaskAdmissionPolicy.Verdict.ALLOW -> Unit
             }
 
+            val isThirdPartyApp = d11Decision.reason == "外部App跳转类"
+            val isInternalJump = d11Decision.reason == "端内跳转类"
+            val isExternalJump = isThirdPartyApp || isInternalJump
+
             val activityId = params.optString("activityId", "100260")
             val asac = params.optString("asac").ifEmpty { AsacManager.latestAsac }
             var currentParams = JSONObject(params.toString())
