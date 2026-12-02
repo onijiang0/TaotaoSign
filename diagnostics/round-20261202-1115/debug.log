@@ -1,0 +1,260 @@
+02日 08:54:41.86 [CommandService]: CommandService onCreate
+02日 08:54:49.06 [AsacManager]: asac 已从持久化恢复
+02日 08:54:49.11 获取 模块休眠时间 配置: [0200-0201]
+02日 08:54:51.17 [StatusManager]: Status updated: LSPosed (com.taobao.taobao) pid=21148
+02日 08:54:53.59 获取 模块休眠时间 配置: [0200-0201]
+02日 08:54:59.02 获取 模块休眠时间 配置: [0200-0201]
+02日 08:54:59.21 获取 模块休眠时间 配置: [0200-0201]
+02日 08:55:00.87 [MtopBridge]: [mtop] mtop.tmall.farm.gaia.base.new.extra.set.security 非成功响应（正文已隐藏）
+02日 08:55:03.16 [MtopBridge]: [mtop] mtop.tmall.farm.gaia.base.new.extra.set.security 非成功响应（正文已隐藏）
+02日 08:56:47.25 [MtopBridge]: [mtop] mtop.tmall.farm.orchard.extra.set 非成功响应（正文已隐藏）
+02日 08:56:47.25 [RequestManager]: Mtop 响应异常 (1/24) | Method: mtop.tmall.farm.orchard.extra.set | Reason: 返回数据为空
+02日 08:56:51.20 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.reportClick 非成功响应（正文已隐藏）
+02日 08:56:51.20 [RequestManager]: Mtop 响应异常 (2/24) | Method: mtop.taobao.pentaprism.scene.reportClick | Reason: 返回数据为空
+02日 08:56:52.32 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.queryItem 非成功响应（正文已隐藏）
+02日 08:56:52.32 [RequestManager]: Mtop 响应异常 (3/24) | Method: mtop.taobao.pentaprism.scene.queryItem | Reason: 返回数据为空
+02日 08:56:56.26 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.trigger 非成功响应（正文已隐藏）
+02日 08:56:56.26 [RequestManager]: Mtop 响应异常 (4/24) | Method: mtop.taobao.pentaprism.scene.trigger | Reason: 返回数据为空
+02日 08:56:56.31 [MtopBridge]: [mtop] mtop.tmall.farm.orchard.extra.set 非成功响应（正文已隐藏）
+02日 08:56:56.31 [RequestManager]: Mtop 响应异常 (5/24) | Method: mtop.tmall.farm.orchard.extra.set | Reason: 返回数据为空
+02日 08:57:01.31 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.reportClick 非成功响应（正文已隐藏）
+02日 08:57:01.31 [RequestManager]: Mtop 响应异常 (6/24) | Method: mtop.taobao.pentaprism.scene.reportClick | Reason: 返回数据为空
+02日 08:57:01.41 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.trigger 非成功响应（正文已隐藏）
+02日 08:57:01.41 [RequestManager]: Mtop 响应异常 (7/24) | Method: mtop.taobao.pentaprism.scene.trigger | Reason: 返回数据为空
+02日 08:57:06.37 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.reportClick 非成功响应（正文已隐藏）
+02日 08:57:06.37 [RequestManager]: Mtop 响应异常 (8/24) | Method: mtop.taobao.pentaprism.scene.reportClick | Reason: 返回数据为空
+02日 08:57:07.70 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.queryItem 非成功响应（正文已隐藏）
+02日 08:57:07.70 [RequestManager]: Mtop 响应异常 (9/24) | Method: mtop.taobao.pentaprism.scene.queryItem | Reason: 返回数据为空
+02日 08:57:11.42 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.trigger 非成功响应（正文已隐藏）
+02日 08:57:11.42 [RequestManager]: Mtop 响应异常 (10/24) | Method: mtop.taobao.pentaprism.scene.trigger | Reason: 返回数据为空
+02日 08:57:11.47 [MtopBridge]: [mtop] mtop.tmall.farm.orchard.extra.set 非成功响应（正文已隐藏）
+02日 08:57:11.47 [RequestManager]: Mtop 响应异常 (11/24) | Method: mtop.tmall.farm.orchard.extra.set | Reason: 返回数据为空
+02日 08:57:16.47 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.reportClick 非成功响应（正文已隐藏）
+02日 08:57:16.47 [RequestManager]: Mtop 响应异常 (12/24) | Method: mtop.taobao.pentaprism.scene.reportClick | Reason: 返回数据为空
+02日 08:57:16.59 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.queryItem 非成功响应（正文已隐藏）
+02日 08:57:16.59 [RequestManager]: Mtop 响应异常 (13/24) | Method: mtop.taobao.pentaprism.scene.queryItem | Reason: 返回数据为空
+02日 08:57:21.55 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.trigger 非成功响应（正文已隐藏）
+02日 08:57:21.55 [RequestManager]: Mtop 响应异常 (14/24) | Method: mtop.taobao.pentaprism.scene.trigger | Reason: 返回数据为空
+02日 08:57:21.60 [MtopBridge]: [mtop] mtop.tmall.farm.orchard.extra.set 非成功响应（正文已隐藏）
+02日 08:57:21.60 [RequestManager]: Mtop 响应异常 (15/24) | Method: mtop.tmall.farm.orchard.extra.set | Reason: 返回数据为空
+02日 08:57:26.60 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.reportClick 非成功响应（正文已隐藏）
+02日 08:57:26.60 [RequestManager]: Mtop 响应异常 (16/24) | Method: mtop.taobao.pentaprism.scene.reportClick | Reason: 返回数据为空
+02日 08:57:26.73 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.trigger 非成功响应（正文已隐藏）
+02日 08:57:26.73 [RequestManager]: Mtop 响应异常 (17/24) | Method: mtop.taobao.pentaprism.scene.trigger | Reason: 返回数据为空
+02日 08:57:28.01 [MtopBridge]: [mtop] mtop.tmall.farm.orchard.main.refresh 非成功响应（正文已隐藏）
+02日 08:57:28.01 [RequestManager]: Mtop 响应异常 (18/24) | Method: mtop.tmall.farm.orchard.main.refresh | Reason: 返回数据为空
+02日 08:57:28.06 获取 模块休眠时间 配置: [0200-0201]
+02日 08:57:28.11 获取 模块休眠时间 配置: [0200-0201]
+02日 08:57:29.22 [MtopBridge]: [mtop] mtop.coingame.collect.reward 非成功响应（正文已隐藏）
+02日 08:57:29.22 [RequestManager]: Mtop 响应异常 (19/24) | Method: mtop.coingame.collect.reward | Reason: 返回数据为空
+02日 08:57:29.39 [MtopBridge]: [mtop] mtop.coingame.town.task2 非成功响应（正文已隐藏）
+02日 08:57:29.39 [RequestManager]: Mtop 响应异常 (20/24) | Method: mtop.coingame.town.task2 | Reason: 返回数据为空
+02日 08:57:34.28 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.query 非成功响应（正文已隐藏）
+02日 08:57:34.29 [RequestManager]: Mtop 响应异常 (21/24) | Method: mtop.taobao.pentaprism.scene.query | Reason: 返回数据为空
+02日 08:57:34.33 [MtopBridge]: [mtop] mtop.coingame.town.task2 非成功响应（正文已隐藏）
+02日 08:57:34.33 [RequestManager]: Mtop 响应异常 (22/24) | Method: mtop.coingame.town.task2 | Reason: 返回数据为空
+02日 08:57:39.33 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.query 非成功响应（正文已隐藏）
+02日 08:57:39.33 [RequestManager]: Mtop 响应异常 (23/24) | Method: mtop.taobao.pentaprism.scene.query | Reason: 返回数据为空
+02日 08:59:49.24 [StatusManager]: Status updated: LSPosed (com.taobao.taobao) pid=21148
+02日 09:04:49.29 [StatusManager]: Status updated: LSPosed (com.taobao.taobao) pid=21148
+02日 09:09:58.57 [StatusManager]: Status updated: LSPosed (com.taobao.taobao) pid=21148
+02日 09:14:58.59 [StatusManager]: Status updated: LSPosed (com.taobao.taobao) pid=21148
+02日 09:19:58.63 [StatusManager]: Status updated: LSPosed (com.taobao.taobao) pid=21148
+02日 09:21:40.82 获取 模块休眠时间 配置: [0200-0201]
+02日 09:21:40.84 获取 模块休眠时间 配置: [0200-0201]
+02日 09:21:43.57 [MtopBridge]: [mtop] mtop.tmall.farm.gaia.base.new.extra.set.security 非成功响应（正文已隐藏）
+02日 09:22:02.58 [CommandService]: CommandService onCreate
+02日 09:22:11.41 获取 模块休眠时间 配置: [0200-0201]
+02日 09:22:11.45 获取 模块休眠时间 配置: [0200-0201]
+02日 09:23:23.31 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.trigger 非成功响应（正文已隐藏）
+02日 09:23:23.31 [RequestManager]: Mtop 响应异常 (1/24) | Method: mtop.taobao.pentaprism.scene.trigger | Reason: 返回数据为空
+02日 09:23:23.46 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.reportClick 非成功响应（正文已隐藏）
+02日 09:23:23.46 [RequestManager]: Mtop 响应异常 (2/24) | Method: mtop.taobao.pentaprism.scene.reportClick | Reason: 返回数据为空
+02日 09:23:28.49 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.queryItem 非成功响应（正文已隐藏）
+02日 09:23:28.49 [RequestManager]: Mtop 响应异常 (3/24) | Method: mtop.taobao.pentaprism.scene.queryItem | Reason: 返回数据为空
+02日 09:23:28.60 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.trigger 非成功响应（正文已隐藏）
+02日 09:23:28.61 [RequestManager]: Mtop 响应异常 (4/24) | Method: mtop.taobao.pentaprism.scene.trigger | Reason: 返回数据为空
+02日 09:23:33.52 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.reportClick 非成功响应（正文已隐藏）
+02日 09:23:33.52 [RequestManager]: Mtop 响应异常 (5/24) | Method: mtop.taobao.pentaprism.scene.reportClick | Reason: 返回数据为空
+02日 09:23:33.64 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.queryItem 非成功响应（正文已隐藏）
+02日 09:23:33.64 [RequestManager]: Mtop 响应异常 (6/24) | Method: mtop.taobao.pentaprism.scene.queryItem | Reason: 返回数据为空
+02日 09:23:38.55 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.trigger 非成功响应（正文已隐藏）
+02日 09:23:38.55 [RequestManager]: Mtop 响应异常 (7/24) | Method: mtop.taobao.pentaprism.scene.trigger | Reason: 返回数据为空
+02日 09:23:38.67 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.query 非成功响应（正文已隐藏）
+02日 09:23:38.67 [RequestManager]: Mtop 响应异常 (8/24) | Method: mtop.taobao.pentaprism.scene.query | Reason: 返回数据为空
+02日 09:23:43.60 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.reportClick 非成功响应（正文已隐藏）
+02日 09:23:43.60 [RequestManager]: Mtop 响应异常 (9/24) | Method: mtop.taobao.pentaprism.scene.reportClick | Reason: 返回数据为空
+02日 09:23:43.70 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.queryItem 非成功响应（正文已隐藏）
+02日 09:23:43.70 [RequestManager]: Mtop 响应异常 (10/24) | Method: mtop.taobao.pentaprism.scene.queryItem | Reason: 返回数据为空
+02日 09:23:48.63 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.trigger 非成功响应（正文已隐藏）
+02日 09:23:48.63 [RequestManager]: Mtop 响应异常 (11/24) | Method: mtop.taobao.pentaprism.scene.trigger | Reason: 返回数据为空
+02日 09:23:48.72 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.reportClick 非成功响应（正文已隐藏）
+02日 09:23:48.72 [RequestManager]: Mtop 响应异常 (12/24) | Method: mtop.taobao.pentaprism.scene.reportClick | Reason: 返回数据为空
+02日 09:23:53.65 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.queryItem 非成功响应（正文已隐藏）
+02日 09:23:53.65 [RequestManager]: Mtop 响应异常 (13/24) | Method: mtop.taobao.pentaprism.scene.queryItem | Reason: 返回数据为空
+02日 09:23:53.74 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.trigger 非成功响应（正文已隐藏）
+02日 09:23:53.74 [RequestManager]: Mtop 响应异常 (14/24) | Method: mtop.taobao.pentaprism.scene.trigger | Reason: 返回数据为空
+02日 09:23:58.71 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.reportClick 非成功响应（正文已隐藏）
+02日 09:23:58.71 [RequestManager]: Mtop 响应异常 (15/24) | Method: mtop.taobao.pentaprism.scene.reportClick | Reason: 返回数据为空
+02日 09:23:58.77 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.queryItem 非成功响应（正文已隐藏）
+02日 09:23:58.77 [RequestManager]: Mtop 响应异常 (16/24) | Method: mtop.taobao.pentaprism.scene.queryItem | Reason: 返回数据为空
+02日 09:24:03.74 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.trigger 非成功响应（正文已隐藏）
+02日 09:24:03.74 [RequestManager]: Mtop 响应异常 (17/24) | Method: mtop.taobao.pentaprism.scene.trigger | Reason: 返回数据为空
+02日 09:24:03.76 [MtopBridge]: [mtop] mtop.coingame.town.task2 非成功响应（正文已隐藏）
+02日 09:24:03.76 [RequestManager]: Mtop 响应异常 (18/24) | Method: mtop.coingame.town.task2 | Reason: 返回数据为空
+02日 09:24:08.82 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.query 非成功响应（正文已隐藏）
+02日 09:24:08.82 [RequestManager]: Mtop 响应异常 (19/24) | Method: mtop.taobao.pentaprism.scene.query | Reason: 返回数据为空
+02日 09:24:58.66 [StatusManager]: Status updated: LSPosed (com.taobao.taobao) pid=21148
+02日 09:28:10.10 获取 模块休眠时间 配置: [0200-0201]
+02日 09:28:10.13 获取 模块休眠时间 配置: [0200-0201]
+02日 09:28:11.64 [MtopBridge]: [mtop] mtop.tmall.farm.gaia.base.new.extra.set.security 非成功响应（正文已隐藏）
+02日 09:28:13.93 [MtopBridge]: [mtop] mtop.tmall.farm.gaia.base.new.extra.set.security 非成功响应（正文已隐藏）
+02日 09:28:40.40 获取 模块休眠时间 配置: [0200-0201]
+02日 09:28:40.43 获取 模块休眠时间 配置: [0200-0201]
+02日 09:29:58.69 [StatusManager]: Status updated: LSPosed (com.taobao.taobao) pid=21148
+02日 09:30:12.12 [MtopBridge]: [mtop] mtop.coingame.branch.query 非成功响应（正文已隐藏）
+02日 09:30:12.12 [RequestManager]: Mtop 响应异常 (1/24) | Method: mtop.coingame.branch.query | Reason: 返回数据为空
+02日 09:30:17.11 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.reportClick 非成功响应（正文已隐藏）
+02日 09:30:17.11 [RequestManager]: Mtop 响应异常 (2/24) | Method: mtop.taobao.pentaprism.scene.reportClick | Reason: 返回数据为空
+02日 09:30:17.20 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.queryItem 非成功响应（正文已隐藏）
+02日 09:30:17.20 [RequestManager]: Mtop 响应异常 (3/24) | Method: mtop.taobao.pentaprism.scene.queryItem | Reason: 返回数据为空
+02日 09:30:22.18 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.trigger 非成功响应（正文已隐藏）
+02日 09:30:22.18 [RequestManager]: Mtop 响应异常 (4/24) | Method: mtop.taobao.pentaprism.scene.trigger | Reason: 返回数据为空
+02日 09:30:22.27 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.reportClick 非成功响应（正文已隐藏）
+02日 09:30:22.27 [RequestManager]: Mtop 响应异常 (5/24) | Method: mtop.taobao.pentaprism.scene.reportClick | Reason: 返回数据为空
+02日 09:30:27.25 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.queryItem 非成功响应（正文已隐藏）
+02日 09:30:27.25 [RequestManager]: Mtop 响应异常 (6/24) | Method: mtop.taobao.pentaprism.scene.queryItem | Reason: 返回数据为空
+02日 09:30:27.37 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.trigger 非成功响应（正文已隐藏）
+02日 09:30:27.37 [RequestManager]: Mtop 响应异常 (7/24) | Method: mtop.taobao.pentaprism.scene.trigger | Reason: 返回数据为空
+02日 09:30:32.30 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.query 非成功响应（正文已隐藏）
+02日 09:30:32.30 [RequestManager]: Mtop 响应异常 (8/24) | Method: mtop.taobao.pentaprism.scene.query | Reason: 返回数据为空
+02日 09:30:32.42 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.reportClick 非成功响应（正文已隐藏）
+02日 09:30:32.42 [RequestManager]: Mtop 响应异常 (9/24) | Method: mtop.taobao.pentaprism.scene.reportClick | Reason: 返回数据为空
+02日 09:30:37.38 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.queryItem 非成功响应（正文已隐藏）
+02日 09:30:37.38 [RequestManager]: Mtop 响应异常 (10/24) | Method: mtop.taobao.pentaprism.scene.queryItem | Reason: 返回数据为空
+02日 09:30:37.48 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.trigger 非成功响应（正文已隐藏）
+02日 09:30:37.48 [RequestManager]: Mtop 响应异常 (11/24) | Method: mtop.taobao.pentaprism.scene.trigger | Reason: 返回数据为空
+02日 09:30:42.41 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.reportClick 非成功响应（正文已隐藏）
+02日 09:30:42.41 [RequestManager]: Mtop 响应异常 (12/24) | Method: mtop.taobao.pentaprism.scene.reportClick | Reason: 返回数据为空
+02日 09:30:42.51 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.queryItem 非成功响应（正文已隐藏）
+02日 09:30:42.51 [RequestManager]: Mtop 响应异常 (13/24) | Method: mtop.taobao.pentaprism.scene.queryItem | Reason: 返回数据为空
+02日 09:30:47.44 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.trigger 非成功响应（正文已隐藏）
+02日 09:30:47.44 [RequestManager]: Mtop 响应异常 (14/24) | Method: mtop.taobao.pentaprism.scene.trigger | Reason: 返回数据为空
+02日 09:30:47.53 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.reportClick 非成功响应（正文已隐藏）
+02日 09:30:47.53 [RequestManager]: Mtop 响应异常 (15/24) | Method: mtop.taobao.pentaprism.scene.reportClick | Reason: 返回数据为空
+02日 09:30:52.47 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.queryItem 非成功响应（正文已隐藏）
+02日 09:30:52.47 [RequestManager]: Mtop 响应异常 (16/24) | Method: mtop.taobao.pentaprism.scene.queryItem | Reason: 返回数据为空
+02日 09:30:52.56 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.trigger 非成功响应（正文已隐藏）
+02日 09:30:52.56 [RequestManager]: Mtop 响应异常 (17/24) | Method: mtop.taobao.pentaprism.scene.trigger | Reason: 返回数据为空
+02日 09:30:53.69 [MtopBridge]: [mtop] mtop.coingame.town.task2 非成功响应（正文已隐藏）
+02日 09:30:53.69 [RequestManager]: Mtop 响应异常 (18/24) | Method: mtop.coingame.town.task2 | Reason: 返回数据为空
+02日 09:30:57.60 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.query 非成功响应（正文已隐藏）
+02日 09:30:57.61 [RequestManager]: Mtop 响应异常 (19/24) | Method: mtop.taobao.pentaprism.scene.query | Reason: 返回数据为空
+02日 09:34:58.75 [StatusManager]: Status updated: LSPosed (com.taobao.taobao) pid=21148
+02日 09:35:17.74 [CommandService]: CommandService onCreate
+02日 09:35:32.48 获取 模块休眠时间 配置: [0200-0201]
+02日 09:35:32.50 获取 模块休眠时间 配置: [0200-0201]
+02日 09:35:33.89 [MtopBridge]: [mtop] mtop.tmall.farm.gaia.base.new.extra.set.security 非成功响应（正文已隐藏）
+02日 09:35:36.19 [MtopBridge]: [mtop] mtop.tmall.farm.gaia.base.new.extra.set.security 非成功响应（正文已隐藏）
+02日 09:36:31.15 获取 模块休眠时间 配置: [0200-0201]
+02日 09:36:31.21 获取 模块休眠时间 配置: [0200-0201]
+02日 09:36:32.13 [MtopBridge]: [mtop] mtop.coingame.town.task2 非成功响应（正文已隐藏）
+02日 09:36:32.13 [RequestManager]: Mtop 响应异常 (1/24) | Method: mtop.coingame.town.task2 | Reason: 返回数据为空
+02日 09:36:36.27 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.query 非成功响应（正文已隐藏）
+02日 09:36:36.27 [RequestManager]: Mtop 响应异常 (2/24) | Method: mtop.taobao.pentaprism.scene.query | Reason: 返回数据为空
+02日 09:36:36.31 [MtopBridge]: [mtop] mtop.coingame.town.task2 非成功响应（正文已隐藏）
+02日 09:36:36.31 [RequestManager]: Mtop 响应异常 (3/24) | Method: mtop.coingame.town.task2 | Reason: 返回数据为空
+02日 09:36:41.35 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.query 非成功响应（正文已隐藏）
+02日 09:36:41.35 [RequestManager]: Mtop 响应异常 (4/24) | Method: mtop.taobao.pentaprism.scene.query | Reason: 返回数据为空
+02日 09:39:58.81 [StatusManager]: Status updated: LSPosed (com.taobao.taobao) pid=21148
+02日 09:44:58.87 [StatusManager]: Status updated: LSPosed (com.taobao.taobao) pid=21148
+02日 09:49:59.18 [StatusManager]: Status updated: LSPosed (com.taobao.taobao) pid=21148
+02日 09:54:59.26 [StatusManager]: Status updated: LSPosed (com.taobao.taobao) pid=21148
+02日 09:59:59.29 [StatusManager]: Status updated: LSPosed (com.taobao.taobao) pid=21148
+02日 10:03:53.10 [AsacManager]: asac 已从持久化恢复
+02日 10:03:53.15 获取 模块休眠时间 配置: [0200-0201]
+02日 10:03:55.29 [StatusManager]: Status updated: LSPosed (com.taobao.taobao) pid=30076
+02日 10:03:56.86 获取 模块休眠时间 配置: [0200-0201]
+02日 10:04:02.17 获取 模块休眠时间 配置: [0200-0201]
+02日 10:04:02.24 获取 模块休眠时间 配置: [0200-0201]
+02日 10:04:05.07 [MtopBridge]: [mtop] mtop.tmall.farm.gaia.base.new.extra.set.security 非成功响应（正文已隐藏）
+02日 10:04:18.44 获取 模块休眠时间 配置: [0200-0201]
+02日 10:04:18.48 获取 模块休眠时间 配置: [0200-0201]
+02日 10:05:35.59 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.reportClick 非成功响应（正文已隐藏）
+02日 10:05:35.59 [RequestManager]: Mtop 响应异常 (1/24) | Method: mtop.taobao.pentaprism.scene.reportClick | Reason: 返回数据为空
+02日 10:05:35.84 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.queryItem 非成功响应（正文已隐藏）
+02日 10:05:35.84 [RequestManager]: Mtop 响应异常 (2/24) | Method: mtop.taobao.pentaprism.scene.queryItem | Reason: 返回数据为空
+02日 10:05:40.61 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.trigger 非成功响应（正文已隐藏）
+02日 10:05:40.61 [RequestManager]: Mtop 响应异常 (3/24) | Method: mtop.taobao.pentaprism.scene.trigger | Reason: 返回数据为空
+02日 10:05:40.85 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.reportClick 非成功响应（正文已隐藏）
+02日 10:05:40.85 [RequestManager]: Mtop 响应异常 (4/24) | Method: mtop.taobao.pentaprism.scene.reportClick | Reason: 返回数据为空
+02日 10:05:45.64 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.queryItem 非成功响应（正文已隐藏）
+02日 10:05:45.64 [RequestManager]: Mtop 响应异常 (5/24) | Method: mtop.taobao.pentaprism.scene.queryItem | Reason: 返回数据为空
+02日 10:05:45.87 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.trigger 非成功响应（正文已隐藏）
+02日 10:05:45.87 [RequestManager]: Mtop 响应异常 (6/24) | Method: mtop.taobao.pentaprism.scene.trigger | Reason: 返回数据为空
+02日 10:05:50.66 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.reportClick 非成功响应（正文已隐藏）
+02日 10:05:50.66 [RequestManager]: Mtop 响应异常 (7/24) | Method: mtop.taobao.pentaprism.scene.reportClick | Reason: 返回数据为空
+02日 10:05:50.91 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.queryItem 非成功响应（正文已隐藏）
+02日 10:05:50.91 [RequestManager]: Mtop 响应异常 (8/24) | Method: mtop.taobao.pentaprism.scene.queryItem | Reason: 返回数据为空
+02日 10:05:55.74 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.trigger 非成功响应（正文已隐藏）
+02日 10:05:55.74 [RequestManager]: Mtop 响应异常 (9/24) | Method: mtop.taobao.pentaprism.scene.trigger | Reason: 返回数据为空
+02日 10:05:55.99 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.reportClick 非成功响应（正文已隐藏）
+02日 10:05:55.99 [RequestManager]: Mtop 响应异常 (10/24) | Method: mtop.taobao.pentaprism.scene.reportClick | Reason: 返回数据为空
+02日 10:06:00.89 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.queryItem 非成功响应（正文已隐藏）
+02日 10:06:00.89 [RequestManager]: Mtop 响应异常 (11/24) | Method: mtop.taobao.pentaprism.scene.queryItem | Reason: 返回数据为空
+02日 10:06:01.01 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.trigger 非成功响应（正文已隐藏）
+02日 10:06:01.01 [RequestManager]: Mtop 响应异常 (12/24) | Method: mtop.taobao.pentaprism.scene.trigger | Reason: 返回数据为空
+02日 10:06:05.94 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.reportClick 非成功响应（正文已隐藏）
+02日 10:06:05.94 [RequestManager]: Mtop 响应异常 (13/24) | Method: mtop.taobao.pentaprism.scene.reportClick | Reason: 返回数据为空
+02日 10:06:06.04 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.queryItem 非成功响应（正文已隐藏）
+02日 10:06:06.04 [RequestManager]: Mtop 响应异常 (14/24) | Method: mtop.taobao.pentaprism.scene.queryItem | Reason: 返回数据为空
+02日 10:06:10.97 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.trigger 非成功响应（正文已隐藏）
+02日 10:06:10.97 [RequestManager]: Mtop 响应异常 (15/24) | Method: mtop.taobao.pentaprism.scene.trigger | Reason: 返回数据为空
+02日 10:06:11.06 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.reportClick 非成功响应（正文已隐藏）
+02日 10:06:11.06 [RequestManager]: Mtop 响应异常 (16/24) | Method: mtop.taobao.pentaprism.scene.reportClick | Reason: 返回数据为空
+02日 10:06:16.00 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.queryItem 非成功响应（正文已隐藏）
+02日 10:06:16.00 [RequestManager]: Mtop 响应异常 (17/24) | Method: mtop.taobao.pentaprism.scene.queryItem | Reason: 返回数据为空
+02日 10:06:16.08 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.trigger 非成功响应（正文已隐藏）
+02日 10:06:16.08 [RequestManager]: Mtop 响应异常 (18/24) | Method: mtop.taobao.pentaprism.scene.trigger | Reason: 返回数据为空
+02日 10:06:21.02 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.reportClick 非成功响应（正文已隐藏）
+02日 10:06:21.02 [RequestManager]: Mtop 响应异常 (19/24) | Method: mtop.taobao.pentaprism.scene.reportClick | Reason: 返回数据为空
+02日 10:06:21.11 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.queryItem 非成功响应（正文已隐藏）
+02日 10:06:21.11 [RequestManager]: Mtop 响应异常 (20/24) | Method: mtop.taobao.pentaprism.scene.queryItem | Reason: 返回数据为空
+02日 10:06:26.06 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.trigger 非成功响应（正文已隐藏）
+02日 10:06:26.06 [RequestManager]: Mtop 响应异常 (21/24) | Method: mtop.taobao.pentaprism.scene.trigger | Reason: 返回数据为空
+02日 10:06:26.09 [MtopBridge]: [mtop] mtop.coingame.town.task2 非成功响应（正文已隐藏）
+02日 10:06:26.09 [RequestManager]: Mtop 响应异常 (22/24) | Method: mtop.coingame.town.task2 | Reason: 返回数据为空
+02日 10:06:31.08 [MtopBridge]: [mtop] mtop.taobao.pentaprism.scene.query 非成功响应（正文已隐藏）
+02日 10:06:31.08 [RequestManager]: Mtop 响应异常 (23/24) | Method: mtop.taobao.pentaprism.scene.query | Reason: 返回数据为空
+02日 10:08:53.24 [StatusManager]: Status updated: LSPosed (com.taobao.taobao) pid=30076
+02日 10:13:53.27 [StatusManager]: Status updated: LSPosed (com.taobao.taobao) pid=30076
+02日 10:18:53.36 [StatusManager]: Status updated: LSPosed (com.taobao.taobao) pid=30076
+02日 10:23:53.43 [StatusManager]: Status updated: LSPosed (com.taobao.taobao) pid=30076
+02日 10:28:53.48 [StatusManager]: Status updated: LSPosed (com.taobao.taobao) pid=30076
+02日 10:33:53.53 [StatusManager]: Status updated: LSPosed (com.taobao.taobao) pid=30076
+02日 10:38:53.60 [StatusManager]: Status updated: LSPosed (com.taobao.taobao) pid=30076
+02日 10:43:53.66 [StatusManager]: Status updated: LSPosed (com.taobao.taobao) pid=30076
+02日 10:49:01.38 [StatusManager]: Status updated: LSPosed (com.taobao.taobao) pid=30076
+02日 10:54:01.43 [StatusManager]: Status updated: LSPosed (com.taobao.taobao) pid=30076
+02日 10:59:05.10 [StatusManager]: Status updated: LSPosed (com.taobao.taobao) pid=30076
+02日 11:04:05.16 [StatusManager]: Status updated: LSPosed (com.taobao.taobao) pid=30076
+02日 11:09:06.39 [StatusManager]: Status updated: LSPosed (com.taobao.taobao) pid=30076
+02日 11:14:06.47 [StatusManager]: Status updated: LSPosed (com.taobao.taobao) pid=30076
+02日 11:14:49.67 [AsacManager]: asac 已从持久化恢复
+02日 11:14:49.72 获取 模块休眠时间 配置: [0200-0201]
+02日 11:14:51.95 [StatusManager]: Status updated:  (com.taobao.taobao) pid=28690
+02日 11:14:58.53 [CommandService]: CommandService onCreate
+02日 11:15:02.51 获取 模块休眠时间 配置: [0200-0201]
+02日 11:15:07.81 获取 模块休眠时间 配置: [0200-0201]
+02日 11:15:07.87 获取 模块休眠时间 配置: [0200-0201]
+02日 11:15:09.87 [MtopBridge]: [mtop] mtop.tmall.farm.gaia.base.new.extra.set.security 非成功响应（正文已隐藏）
+02日 11:15:12.24 获取 模块休眠时间 配置: [0200-0201]
+02日 11:15:12.26 获取 模块休眠时间 配置: [0200-0201]
+02日 11:16:33.70 任务[淘金币-Round1]执行成功，耗时: 81451ms
+02日 11:19:49.85 [StatusManager]: Status updated:  (com.taobao.taobao) pid=28690
+02日 11:22:18.24 [CommandService]: CommandService onCreate
+02日 11:22:24.78 获取 模块休眠时间 配置: [0200-0201]
+02日 11:22:24.83 获取 模块休眠时间 配置: [0200-0201]
+02日 11:22:26.78 [MtopBridge]: [mtop] mtop.tmall.farm.gaia.base.new.extra.set.security 非成功响应（正文已隐藏）
+02日 11:22:29.34 获取 模块休眠时间 配置: [0200-0201]
+02日 11:22:29.36 获取 模块休眠时间 配置: [0200-0201]

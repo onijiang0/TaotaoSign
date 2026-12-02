@@ -1,0 +1,430 @@
+02日 08:54:59.22 [FarmTask]: 🌱 芭芭农场任务流程启动
+02日 08:54:59.32 [FarmTask]: 🌱 农场——限时挑战·连续签到——
+02日 08:55:00.87 [FarmTask]: ⚠️ 农场限时挑战签到响应未确认，未标记完成
+02日 08:55:00.98 [FarmTask]: ⏰ 芭芭农场——桌面小组件·明日7点领肥料——
+02日 08:55:03.16 [FarmTask]: ⚠️ 农场桌面小组件: 领取响应未确认，未标记完成
+02日 08:55:03.17 [FarmTask]: 🐰 芭芭农场——兔子挖肥料(只读检测)——
+02日 08:55:04.39 [FarmTask]: 🐰 兔子挖肥料: 当前累积 50.0/50.0 肥料 (挖肥速度: 0.5/s, 等级: black)
+02日 08:55:04.39 [FarmTask]: 🐰 兔子挖肥料: 已累积满 50 肥料 (50.0/50.0)，开始领取...
+02日 08:55:04.57 [FarmTask]: ⚠️ 🐰 兔子挖肥料: 领取未确认
+02日 08:55:04.59 [FarmTask]: 📖 芭芭农场——看小说领肥料——
+02日 08:55:05.76 [FarmTask]: 📖 看小说领肥料: 当前累计阅读时长 0秒，共有 4 个领奖阶段
+02日 08:55:05.76 [FarmTask]: 📖 看小说领肥料: 开始执行第1档 (60秒, 奖励 +400肥料)...
+02日 08:55:09.03 [FarmTask]: ⚠️ ⚠️ 看小说领肥料: 第1档上报后阅读时长未被计入 (仍为 0秒，农场任务列表中未展示该任务，服务端未激活或未达标)，停止后续档位
+02日 08:55:09.05 [FarmTask]: 🌱 农场——家庭亲密度领肥料——
+02日 08:55:10.35 [FarmTask]: 🌱 农场·家庭亲密度当前亲密度 150, 已领 0/3 档，正在领取 3 个新档位...
+02日 08:55:10.52 [FarmTask]: ✅ 农场·家庭亲密度[manure_1] 领取响应成功，实际到账以淘宝明细为准
+02日 08:55:11.89 [FarmTask]: ✅ 农场·家庭亲密度[manure_2] 领取响应成功，实际到账以淘宝明细为准
+02日 08:55:13.28 [FarmTask]: ✅ 农场·家庭亲密度[manure_3] 领取响应成功，实际到账以淘宝明细为准
+02日 08:55:14.50 [FarmTask]: 🌱 农场——集肥料·自动做任务启动——
+02日 08:55:18.40 [FarmTask]: 🌱 农场果园签到中...
+02日 08:55:23.59 [FarmTask]: ⚠️ 农场果园签到响应未确认: {"api":"mtop.taobao.pentaprism.scene.trigger","data":{"canRetry":"false","errorC
+02日 08:55:24.91 [FarmTask]: 📋 芭芭农场任务面板: 发现 22 个任务项:
+02日 08:55:24.91 [FarmTask]:   [1/22] 45287 | did=45287 | taskType=task_sign | actionType= | 进度: 待执行(0/1)
+02日 08:55:24.91 [FarmTask]:   [2/22] 发现精选好物 | did=90023 | taskType=task_jump | actionType=ACTION_ND | 进度: 待执行(0/4)
+02日 08:55:24.91 [FarmTask]:   [3/22] 农场百科问答 | did=45310 | taskType=task_customize | actionType=NPC_TALK | 进度: 待执行(0/1)
+02日 08:55:24.91 [FarmTask]:   [4/22] 看严选推荐商品 | did=89639 | taskType=task_jump | actionType=ACTION_ND | 进度: 待执行(0/5)
+02日 08:55:24.91 [FarmTask]:   [5/22] 搜一搜你喜欢的商品 | did=83906 | taskType=task_jump | actionType=ACTION_ND | 进度: 待执行(0/3)
+02日 08:55:24.91 [FarmTask]:   [6/22] 逛逛支付宝芭芭农场 | did=56217 | taskType=task_browse | actionType=ALIPAY_SWITCH | 进度: 待执行(0/1)
+02日 08:55:24.91 [FarmTask]:   [7/22] 去逛逛趣头条赚金币 | did=89940 | taskType=system_task_open | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 08:55:24.91 [FarmTask]:   [8/22] 看精彩视频去提现 | did=92055 | taskType=task_jump | actionType=VISIT | 进度: 待执行(0/1)
+02日 08:55:24.91 [FarmTask]:   [9/22] 去红包签到得肥料 | did=103526 | taskType=system_task_browse | actionType=VISIT | 进度: 待执行(0/1)
+02日 08:55:24.91 [FarmTask]:   [10/22] 浏览国货严选红包抵扣 | did=107708 | taskType=system_task_browse | actionType=VISIT | 进度: 待执行(0/1)
+02日 08:55:24.91 [FarmTask]:   [11/22] 去美团短视频领现金 | did=84144 | taskType=system_task_open | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 08:55:24.91 [FarmTask]:   [12/22] 逛逛支付宝会员频道 | did=55920 | taskType=task_open | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 08:55:24.91 [FarmTask]:   [13/22] 玩一玩疯狂水世界 | did=96681 | taskType=system_task_browse | actionType=VISIT | 进度: 待执行(0/1)
+02日 08:55:24.91 [FarmTask]:   [14/22] 去省钱卡领红包 | did=89495 | taskType=system_task_browse | actionType=VISIT | 进度: 待执行(0/1)
+02日 08:55:24.91 [FarmTask]:   [15/22] 点击商品领优惠红包 | did=98740 | taskType=task_jump | actionType=VISIT | 进度: 待执行(0/1)
+02日 08:55:24.91 [FarmTask]:   [16/22] 去头条刷热点领现金 | did=93088 | taskType=system_task_open | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 08:55:24.91 [FarmTask]:   [17/22] 去头条极速版刷热点 | did=93824 | taskType=system_task_open | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 08:55:24.91 [FarmTask]:   [18/22] 去快手极速版领福利 | did=45359 | taskType=task_open | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 08:55:24.91 [FarmTask]:   [19/22] 去中国移动抽百元话费 | did=68329 | taskType=system_task_open | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 08:55:24.91 [FarmTask]:   [20/22] 领肥料礼包 | did=45291 | taskType=task_sign | actionType=SIGN | 进度: 待执行(0/1)
+02日 08:55:24.91 [FarmTask]:   [21/22] 邀请好友助力 | did=101181 | taskType=system_share | actionType=SYSTEM_SHARE | 进度: 待执行(0/3)
+02日 08:55:24.91 [FarmTask]:   [22/22] 发评价得肥料 | did=88202 | taskType=system_task_customize | actionType=VISIT | 进度: 待执行(0/1)
+02日 08:55:24.92 [FarmTask]: 🎁 农场领取礼包/签到[45287]
+02日 08:55:30.14 [FarmTask]: ✅ 农场礼包[45287] 领取请求成功，实际入账请以淘宝活动明细为准
+02日 08:55:33.98 [FarmTask]: ⚠️ 农场任务[发现精选好物] 上次结算待核实，停止重复提交
+02日 08:55:33.99 [FarmTask]: 📝 芭芭农场——执行答题任务: 农场百科问答 (did=45310)——
+02日 08:55:33.99 [AnswerAI]: 题目📒 [农场百科问答] | 选项: [A, B]
+02日 08:55:33.99 [AnswerAI]: 🤖 [未开启或未配置AI] 本地随机选择兜底: [B]
+02日 08:55:33.99 [FarmTask]: 🎯 答题最终选择: [B]
+02日 08:55:39.20 [FarmTask]: ✅ 答题任务[农场百科问答] 提交成功，实际入账请以淘宝活动明细为准
+02日 08:55:39.21 [FarmTask]: 🔍 农场任务开始[看严选推荐商品] (当前进度: 0/5, 计划执行 5 轮)
+02日 08:56:20.62 [FarmTask]: ✅ 农场任务[看严选推荐商品] 第 1 轮结算成功，实际入账请以淘宝活动明细为准
+02日 08:56:47.26 [FarmTask]: ⚠️ 农场任务[看严选推荐商品] 心跳未通过，本轮不发送结算请求
+02日 08:56:47.27 [FarmTask]: 🔍 农场任务开始[搜一搜你喜欢的商品] (当前进度: 0/3, 计划执行 3 轮)
+02日 08:56:56.34 [FarmTask]: ⚠️ 农场任务[搜一搜你喜欢的商品] 心跳未通过，本轮不发送结算请求
+02日 08:56:56.35 [FarmTask]: 农场任务[逛逛支付宝芭芭农场] 为分享助力类，已由设置关闭 (跳过)
+02日 08:56:56.36 [FarmTask]: 农场任务[去逛逛趣头条赚金币] 为第三方外部App跳转类(快手/头条/美团/菜鸟/闲鱼/百度等)，已由设置关闭 (跳过)
+02日 08:56:56.37 [FarmTask]: 农场任务[看精彩视频去提现] 为游戏互动类，已由设置关闭 (跳过)
+02日 08:56:56.38 [FarmTask]: 🎁 农场领取礼包/签到[去红包签到得肥料]
+02日 08:57:01.41 [FarmTask]: ⚠️ 农场礼包[去红包签到得肥料] 反馈:  ()
+02日 08:57:02.63 [FarmTask]: 🔍 农场任务开始[浏览国货严选红包抵扣] (当前进度: 0/1, 计划执行 1 轮)
+02日 08:57:11.50 [FarmTask]: ⚠️ 农场任务[浏览国货严选红包抵扣] 心跳未通过，本轮不发送结算请求
+02日 08:57:11.51 [FarmTask]: 农场任务[去美团短视频领现金] 为第三方外部App跳转类(快手/头条/美团/菜鸟/闲鱼/百度等)，已由设置关闭 (跳过)
+02日 08:57:11.52 [FarmTask]: 农场任务[逛逛支付宝会员频道] 为第三方外部App跳转类(快手/头条/美团/菜鸟/闲鱼/百度等)，已由设置关闭 (跳过)
+02日 08:57:11.53 [FarmTask]: 农场任务[玩一玩疯狂水世界] 为游戏互动类，已由设置关闭 (跳过)
+02日 08:57:11.53 [FarmTask]: 🔍 农场任务开始[去省钱卡领红包] (当前进度: 0/1, 计划执行 1 轮)
+02日 08:57:21.62 [FarmTask]: ⚠️ 农场任务[去省钱卡领红包] 心跳未通过，本轮不发送结算请求
+02日 08:57:21.63 [FarmTask]: 农场任务[点击商品领优惠红包] 为端内交互型任务(文案含「点击商品」)，纯接口无法模拟点击，自动跳过以规避风控
+02日 08:57:21.63 [FarmTask]: 农场任务[去头条刷热点领现金] 为第三方外部App跳转类(快手/头条/美团/菜鸟/闲鱼/百度等)，已由设置关闭 (跳过)
+02日 08:57:21.64 [FarmTask]: 农场任务[去头条极速版刷热点] 为第三方外部App跳转类(快手/头条/美团/菜鸟/闲鱼/百度等)，已由设置关闭 (跳过)
+02日 08:57:21.65 [FarmTask]: 农场任务[去快手极速版领福利] 为第三方外部App跳转类(快手/头条/美团/菜鸟/闲鱼/百度等)，已由设置关闭 (跳过)
+02日 08:57:21.65 [FarmTask]: 农场任务[去中国移动抽百元话费] 为第三方外部App跳转类(快手/头条/美团/菜鸟/闲鱼/百度等)，已由设置关闭 (跳过)
+02日 08:57:21.66 [FarmTask]: 🎁 农场领取礼包/签到[领肥料礼包]
+02日 08:57:26.73 [FarmTask]: ⚠️ 农场礼包[领肥料礼包] 反馈:  ()
+02日 08:57:27.94 [FarmTask]: 农场任务[邀请好友助力] 为分享助力类，已由设置关闭 (跳过)
+02日 08:57:27.95 [FarmTask]: 农场任务[发评价得肥料] 为游戏互动类，已由设置关闭 (跳过)
+02日 08:57:27.97 [FarmTask]: 农场：阶段四·只读盘点(浇水)
+02日 08:57:28.01 [FarmTask]: ⚠️ 农场状态读取失败: 
+02日 09:21:40.84 [FarmTask]: 🌱 芭芭农场任务流程启动
+02日 09:21:40.85 [FarmTask]: 🌱 农场——限时挑战·连续签到——
+02日 09:21:42.21 [FarmTask]: ⚠️ 农场限时签到存在待核实记录或存储不可用，未重复发送
+02日 09:21:42.23 [FarmTask]: ⏰ 芭芭农场——桌面小组件·明日7点领肥料——
+02日 09:21:43.57 [FarmTask]: ⚠️ 农场桌面小组件: 领取响应未确认，未标记完成
+02日 09:21:43.59 [FarmTask]: 🐰 芭芭农场——兔子挖肥料(只读检测)——
+02日 09:21:44.74 [FarmTask]: 🐰 兔子挖肥料: 当前累积 50.0/50.0 肥料 (挖肥速度: 0.5/s, 等级: black)
+02日 09:21:44.74 [FarmTask]: 🐰 兔子挖肥料: 已累积满 50 肥料 (50.0/50.0)，开始领取...
+02日 09:21:44.94 [FarmTask]: ⚠️ 🐰 兔子挖肥料: 领取未确认
+02日 09:21:44.95 [FarmTask]: 📖 芭芭农场看小说领肥料: 今日所有阅读奖励已领完 (跳过)
+02日 09:21:44.95 [FarmTask]: 🌱 农场——家庭亲密度领肥料——
+02日 09:21:46.18 [FarmTask]: 🌱 农场·家庭亲密度 (当前亲密度 150): 共 3 个档位奖励已全部领取完毕
+02日 09:21:46.19 [FarmTask]: 🌱 农场——集肥料·自动做任务启动——
+02日 09:21:50.26 [FarmTask]: 🌱 农场果园签到中...
+02日 09:21:50.26 [FarmTask]: ⚠️ 农场果园签到存在待核实记录或存储不可用，未发送点击和结算
+02日 09:21:51.43 [FarmTask]: 📋 芭芭农场任务面板: 发现 23 个任务项:
+02日 09:21:51.43 [FarmTask]:   [1/23] 45287 | did=45287 | taskType=task_sign | actionType= | 进度: 已完成(1/1)
+02日 09:21:51.43 [FarmTask]:   [2/23] 逛逛热卖手机 | did=90023 | taskType=task_jump | actionType=ACTION_ND | 进度: 待执行(0/4)
+02日 09:21:51.43 [FarmTask]:   [3/23] 农场百科问答 | did=45310 | taskType=task_customize | actionType=NPC_TALK | 进度: 已完成(1/1)
+02日 09:21:51.43 [FarmTask]:   [4/23] 发现精选好物 | did=89639 | taskType=task_jump | actionType=ACTION_ND | 进度: 待执行(3/5)
+02日 09:21:51.43 [FarmTask]:   [5/23] 搜一搜你喜欢的商品 | did=83906 | taskType=task_jump | actionType=ACTION_ND | 进度: 待执行(0/3)
+02日 09:21:51.43 [FarmTask]:   [6/23] 逛逛支付宝芭芭农场 | did=56217 | taskType=task_browse | actionType=ALIPAY_SWITCH | 进度: 待执行(0/1)
+02日 09:21:51.43 [FarmTask]:   [7/23] 去逛逛趣头条赚金币 | did=89940 | taskType=system_task_open | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 09:21:51.43 [FarmTask]:   [8/23] 看精彩视频去提现 | did=92055 | taskType=task_jump | actionType=VISIT | 进度: 待执行(0/1)
+02日 09:21:51.43 [FarmTask]:   [9/23] 去红包签到得肥料 | did=103526 | taskType=system_task_browse | actionType=VISIT | 进度: 待执行(0/1)
+02日 09:21:51.43 [FarmTask]:   [10/23] 浏览国货严选红包抵扣 | did=107708 | taskType=system_task_browse | actionType=VISIT | 进度: 待执行(0/1)
+02日 09:21:51.43 [FarmTask]:   [11/23] 去美团短视频领现金 | did=84144 | taskType=system_task_open | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 09:21:51.43 [FarmTask]:   [12/23] 去蚂蚁新村收木兰币 | did=47153 | taskType=task_open | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 09:21:51.43 [FarmTask]:   [13/23] 玩一玩疯狂水世界 | did=96681 | taskType=system_task_browse | actionType=VISIT | 进度: 待执行(0/1)
+02日 09:21:51.43 [FarmTask]:   [14/23] 去省钱卡领红包 | did=89495 | taskType=system_task_browse | actionType=VISIT | 进度: 待执行(0/1)
+02日 09:21:51.43 [FarmTask]:   [15/23] 点击商品领优惠红包 | did=98740 | taskType=task_jump | actionType=VISIT | 进度: 待执行(0/1)
+02日 09:21:51.43 [FarmTask]:   [16/23] 去头条刷热点领现金 | did=93088 | taskType=system_task_open | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 09:21:51.43 [FarmTask]:   [17/23] 去头条极速版刷热点 | did=93824 | taskType=system_task_open | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 09:21:51.43 [FarmTask]:   [18/23] 去快手极速版领福利 | did=45359 | taskType=task_open | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 09:21:51.44 [FarmTask]:   [19/23] 去中国移动抽百元话费 | did=68329 | taskType=system_task_open | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 09:21:51.44 [FarmTask]:   [20/23] 领肥料礼包 | did=45291 | taskType=task_sign | actionType=SIGN | 进度: 待执行(0/1)
+02日 09:21:51.44 [FarmTask]:   [21/23] 邀请好友助力 | did=101181 | taskType=system_share | actionType=SYSTEM_SHARE | 进度: 待执行(0/3)
+02日 09:21:51.44 [FarmTask]:   [22/23] 去微博看看热搜 | did=71932 | taskType=task_jump | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 09:21:51.44 [FarmTask]:   [23/23] 发评价得肥料 | did=88202 | taskType=system_task_customize | actionType=VISIT | 进度: 待执行(0/1)
+02日 09:21:55.49 [FarmTask]: ℹ️ 农场任务[45287] 为自动发放类，跳过手动领取
+02日 09:21:55.50 [FarmTask]: 🚀 农场跳转任务[逛逛热卖手机] (目标: https://kus.m.taobao.com/farm/interact.html?disableNav=YES&hdIncentive...)
+02日 09:22:00.79 [FarmTask]: ⏳ 农场跳转任务[逛逛热卖手机] 页面停留模拟中 (5.2秒)...
+02日 09:22:06.24 [FarmTask]: ✅ 农场跳转任务[逛逛热卖手机] 结算成功，实际入账请以淘宝活动明细为准
+02日 09:22:11.13 [FarmTask]: ℹ️ 农场任务[农场百科问答] 为自动发放类，跳过手动领取
+02日 09:22:11.14 [FarmTask]: 农场任务[逛逛支付宝芭芭农场] 为分享助力类，已由设置关闭 (跳过)
+02日 09:22:11.14 [FarmTask]: 农场任务[去逛逛趣头条赚金币] 为第三方外部App跳转类(快手/头条/美团/菜鸟/闲鱼/百度等)，已由设置关闭 (跳过)
+02日 09:22:11.15 [FarmTask]: 农场任务[看精彩视频去提现] 为游戏互动类，已由设置关闭 (跳过)
+02日 09:22:11.16 [FarmTask]: 🎁 农场领取礼包/签到[去红包签到得肥料]
+02日 09:22:11.16 [FarmTask]: ⚠️ 农场礼包[去红包签到得肥料] 存在待核实记录或存储不可用，未发送点击和结算
+02日 09:22:11.16 [FarmTask]: 农场任务[去美团短视频领现金] 为第三方外部App跳转类(快手/头条/美团/菜鸟/闲鱼/百度等)，已由设置关闭 (跳过)
+02日 09:22:11.17 [FarmTask]: 农场任务[去蚂蚁新村收木兰币] 为第三方外部App跳转类(快手/头条/美团/菜鸟/闲鱼/百度等)，已由设置关闭 (跳过)
+02日 09:22:11.17 [FarmTask]: 农场任务[玩一玩疯狂水世界] 为游戏互动类，已由设置关闭 (跳过)
+02日 09:22:11.18 [FarmTask]: 农场任务[点击商品领优惠红包] 为端内交互型任务(文案含「点击商品」)，纯接口无法模拟点击，自动跳过以规避风控
+02日 09:22:11.18 [FarmTask]: 农场任务[去头条刷热点领现金] 为第三方外部App跳转类(快手/头条/美团/菜鸟/闲鱼/百度等)，已由设置关闭 (跳过)
+02日 09:22:11.19 [FarmTask]: 农场任务[去头条极速版刷热点] 为第三方外部App跳转类(快手/头条/美团/菜鸟/闲鱼/百度等)，已由设置关闭 (跳过)
+02日 09:22:11.20 [FarmTask]: 农场任务[去快手极速版领福利] 为第三方外部App跳转类(快手/头条/美团/菜鸟/闲鱼/百度等)，已由设置关闭 (跳过)
+02日 09:22:11.20 [FarmTask]: 农场任务[去中国移动抽百元话费] 为第三方外部App跳转类(快手/头条/美团/菜鸟/闲鱼/百度等)，已由设置关闭 (跳过)
+02日 09:22:11.21 [FarmTask]: 🎁 农场领取礼包/签到[领肥料礼包]
+02日 09:22:11.21 [FarmTask]: ⚠️ 农场礼包[领肥料礼包] 存在待核实记录或存储不可用，未发送点击和结算
+02日 09:22:11.21 [FarmTask]: 农场任务[邀请好友助力] 为分享助力类，已由设置关闭 (跳过)
+02日 09:22:11.22 [FarmTask]: 农场任务[去微博看看热搜] 为第三方外部App跳转类(快手/头条/美团/菜鸟/闲鱼/百度等)，已由设置关闭 (跳过)
+02日 09:22:11.22 [FarmTask]: 农场任务[发评价得肥料] 为游戏互动类，已由设置关闭 (跳过)
+02日 09:22:11.24 [FarmTask]: 农场：阶段四·只读盘点(浇水)
+02日 09:22:11.38 [FarmTask]: 📋 农场盘点: 可浇水 0 次, 每次消耗 600 肥料, 当前阶段: [糖分积聚]
+02日 09:28:10.13 [FarmTask]: 🌱 芭芭农场任务流程启动
+02日 09:28:10.16 [FarmTask]: 🌱 农场——限时挑战·连续签到——
+02日 09:28:11.65 [FarmTask]: ⚠️ 农场限时挑战签到响应未确认，未标记完成
+02日 09:28:11.66 [FarmTask]: ⏰ 芭芭农场——桌面小组件·明日7点领肥料——
+02日 09:28:13.93 [FarmTask]: ⚠️ 农场桌面小组件: 领取响应未确认，未标记完成
+02日 09:28:13.99 [FarmTask]: 🐰 芭芭农场——兔子挖肥料(只读检测)——
+02日 09:28:15.14 [FarmTask]: 🐰 兔子挖肥料: 当前累积 50.0/50.0 肥料 (挖肥速度: 0.5/s, 等级: black)
+02日 09:28:15.14 [FarmTask]: 🐰 兔子挖肥料: 已累积满 50 肥料 (50.0/50.0)，开始领取...
+02日 09:28:15.35 [FarmTask]: ⚠️ 🐰 兔子挖肥料: 领取未确认
+02日 09:28:15.37 [FarmTask]: 📖 芭芭农场看小说领肥料: 今日所有阅读奖励已领完 (跳过)
+02日 09:28:15.38 [FarmTask]: 🌱 农场——家庭亲密度领肥料——
+02日 09:28:16.62 [FarmTask]: 🌱 农场·家庭亲密度 (当前亲密度 150): 共 3 个档位奖励已全部领取完毕
+02日 09:28:16.64 [FarmTask]: 🌱 农场——集肥料·自动做任务启动——
+02日 09:28:21.86 [FarmTask]: 🌱 农场果园签到中...
+02日 09:28:27.01 [FarmTask]: ⚠️ 农场果园签到响应未确认: {"api":"mtop.taobao.pentaprism.scene.trigger","data":{"canRetry":"false","errorC
+02日 09:28:27.29 [FarmTask]: 📋 芭芭农场任务面板: 发现 23 个任务项:
+02日 09:28:27.29 [FarmTask]:   [1/23] 45287 | did=45287 | taskType=task_sign | actionType= | 进度: 已完成(1/1)
+02日 09:28:27.29 [FarmTask]:   [2/23] 发现精选好物 | did=90023 | taskType=task_jump | actionType=ACTION_ND | 进度: 待执行(1/4)
+02日 09:28:27.29 [FarmTask]:   [3/23] 农场百科问答 | did=45310 | taskType=task_customize | actionType=NPC_TALK | 进度: 已完成(1/1)
+02日 09:28:27.29 [FarmTask]:   [4/23] 发现精选好物 | did=89639 | taskType=task_jump | actionType=ACTION_ND | 进度: 待执行(3/5)
+02日 09:28:27.29 [FarmTask]:   [5/23] 逛精选好物 | did=83906 | taskType=task_jump | actionType=ACTION_ND | 进度: 待执行(0/3)
+02日 09:28:27.29 [FarmTask]:   [6/23] 逛逛支付宝芭芭农场 | did=56217 | taskType=task_browse | actionType=ALIPAY_SWITCH | 进度: 待执行(0/1)
+02日 09:28:27.29 [FarmTask]:   [7/23] 去逛逛趣头条赚金币 | did=89940 | taskType=system_task_open | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 09:28:27.29 [FarmTask]:   [8/23] 看精彩视频去提现 | did=92055 | taskType=task_jump | actionType=VISIT | 进度: 待执行(0/1)
+02日 09:28:27.29 [FarmTask]:   [9/23] 去红包签到得肥料 | did=103526 | taskType=system_task_browse | actionType=VISIT | 进度: 待执行(0/1)
+02日 09:28:27.29 [FarmTask]:   [10/23] 浏览国货严选红包抵扣 | did=107708 | taskType=system_task_browse | actionType=VISIT | 进度: 待执行(0/1)
+02日 09:28:27.29 [FarmTask]:   [11/23] 去美团短视频领现金 | did=84144 | taskType=system_task_open | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 09:28:27.29 [FarmTask]:   [12/23] 去蚂蚁新村收木兰币 | did=47153 | taskType=task_open | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 09:28:27.29 [FarmTask]:   [13/23] 去三国冰河时代玩一玩 | did=96681 | taskType=system_task_browse | actionType=VISIT | 进度: 待执行(0/1)
+02日 09:28:27.29 [FarmTask]:   [14/23] 去省钱卡领红包 | did=89495 | taskType=system_task_browse | actionType=VISIT | 进度: 待执行(0/1)
+02日 09:28:27.29 [FarmTask]:   [15/23] 点击商品领优惠红包 | did=98740 | taskType=task_jump | actionType=VISIT | 进度: 待执行(0/1)
+02日 09:28:27.29 [FarmTask]:   [16/23] 去头条刷热点领现金 | did=93088 | taskType=system_task_open | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 09:28:27.29 [FarmTask]:   [17/23] 去头条极速版刷热点 | did=93824 | taskType=system_task_open | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 09:28:27.29 [FarmTask]:   [18/23] 去快手极速版领福利 | did=45359 | taskType=task_open | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 09:28:27.29 [FarmTask]:   [19/23] 去中国移动抽百元话费 | did=68329 | taskType=system_task_open | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 09:28:27.29 [FarmTask]:   [20/23] 领肥料礼包 | did=45291 | taskType=task_sign | actionType=SIGN | 进度: 待执行(0/1)
+02日 09:28:27.29 [FarmTask]:   [21/23] 邀请好友助力 | did=101181 | taskType=system_share | actionType=SYSTEM_SHARE | 进度: 待执行(0/3)
+02日 09:28:27.30 [FarmTask]:   [22/23] 去微博看看热搜 | did=71932 | taskType=task_jump | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 09:28:27.30 [FarmTask]:   [23/23] 发评价得肥料 | did=88202 | taskType=system_task_customize | actionType=VISIT | 进度: 待执行(0/1)
+02日 09:28:27.31 [FarmTask]: 农场任务[逛逛支付宝芭芭农场] 为分享助力类，已由设置关闭 (跳过)
+02日 09:28:27.32 [FarmTask]: 农场任务[去逛逛趣头条赚金币] 为第三方外部App跳转类(快手/头条/美团/菜鸟/闲鱼/百度等)，已由设置关闭 (跳过)
+02日 09:28:27.32 [FarmTask]: 农场任务[看精彩视频去提现] 为游戏互动类，已由设置关闭 (跳过)
+02日 09:28:27.32 [FarmTask]: 🎁 农场领取礼包/签到[去红包签到得肥料]
+02日 09:28:32.54 [FarmTask]: ✅ 农场礼包[去红包签到得肥料] 领取请求成功，实际入账请以淘宝活动明细为准
+02日 09:28:33.75 [FarmTask]: 农场任务[去美团短视频领现金] 为第三方外部App跳转类(快手/头条/美团/菜鸟/闲鱼/百度等)，已由设置关闭 (跳过)
+02日 09:28:33.75 [FarmTask]: 农场任务[去蚂蚁新村收木兰币] 为第三方外部App跳转类(快手/头条/美团/菜鸟/闲鱼/百度等)，已由设置关闭 (跳过)
+02日 09:28:33.76 [FarmTask]: 农场任务[去三国冰河时代玩一玩] 为游戏互动类，已由设置关闭 (跳过)
+02日 09:28:33.76 [FarmTask]: 农场任务[点击商品领优惠红包] 为端内交互型任务(文案含「点击商品」)，纯接口无法模拟点击，自动跳过以规避风控
+02日 09:28:33.77 [FarmTask]: 农场任务[去头条刷热点领现金] 为第三方外部App跳转类(快手/头条/美团/菜鸟/闲鱼/百度等)，已由设置关闭 (跳过)
+02日 09:28:33.78 [FarmTask]: 农场任务[去头条极速版刷热点] 为第三方外部App跳转类(快手/头条/美团/菜鸟/闲鱼/百度等)，已由设置关闭 (跳过)
+02日 09:28:33.78 [FarmTask]: 农场任务[去快手极速版领福利] 为第三方外部App跳转类(快手/头条/美团/菜鸟/闲鱼/百度等)，已由设置关闭 (跳过)
+02日 09:28:33.79 [FarmTask]: 农场任务[去中国移动抽百元话费] 为第三方外部App跳转类(快手/头条/美团/菜鸟/闲鱼/百度等)，已由设置关闭 (跳过)
+02日 09:28:33.79 [FarmTask]: 🎁 农场领取礼包/签到[领肥料礼包]
+02日 09:28:39.01 [FarmTask]: ✅ 农场礼包[领肥料礼包] 领取请求成功，实际入账请以淘宝活动明细为准
+02日 09:28:40.22 [FarmTask]: 农场任务[邀请好友助力] 为分享助力类，已由设置关闭 (跳过)
+02日 09:28:40.22 [FarmTask]: 农场任务[去微博看看热搜] 为第三方外部App跳转类(快手/头条/美团/菜鸟/闲鱼/百度等)，已由设置关闭 (跳过)
+02日 09:28:40.23 [FarmTask]: 农场任务[发评价得肥料] 为游戏互动类，已由设置关闭 (跳过)
+02日 09:28:40.24 [FarmTask]: 农场：阶段四·只读盘点(浇水)
+02日 09:28:40.38 [FarmTask]: 📋 农场盘点: 可浇水 0 次, 每次消耗 600 肥料, 当前阶段: [糖分积聚]
+02日 09:35:32.50 [FarmTask]: 🌱 芭芭农场任务流程启动
+02日 09:35:32.51 [FarmTask]: 🌱 农场——限时挑战·连续签到——
+02日 09:35:33.89 [FarmTask]: ⚠️ 农场限时挑战签到响应未确认，未标记完成
+02日 09:35:33.90 [FarmTask]: ⏰ 芭芭农场——桌面小组件·明日7点领肥料——
+02日 09:35:36.20 [FarmTask]: ⚠️ 农场桌面小组件: 领取响应未确认，未标记完成
+02日 09:35:36.21 [FarmTask]: 🐰 芭芭农场——兔子挖肥料(只读检测)——
+02日 09:35:37.41 [FarmTask]: 🐰 兔子挖肥料: 当前累积 50.0/50.0 肥料 (挖肥速度: 0.5/s, 等级: black)
+02日 09:35:37.41 [FarmTask]: 🐰 兔子挖肥料: 已累积满 50 肥料 (50.0/50.0)，开始领取...
+02日 09:35:37.51 [FarmTask]: ⚠️ 🐰 兔子挖肥料: 领取未确认
+02日 09:35:37.53 [FarmTask]: 📖 芭芭农场看小说领肥料: 今日所有阅读奖励已领完 (跳过)
+02日 09:35:37.54 [FarmTask]: 🌱 农场——家庭亲密度领肥料——
+02日 09:35:38.78 [FarmTask]: 🌱 农场·家庭亲密度 (当前亲密度 150): 共 3 个档位奖励已全部领取完毕
+02日 09:35:38.79 [FarmTask]: 🌱 农场——集肥料·自动做任务启动——
+02日 09:35:42.64 [FarmTask]: 🌱 农场果园签到中...
+02日 09:35:47.72 [FarmTask]: ⚠️ 农场果园签到响应未确认: {"api":"mtop.taobao.pentaprism.scene.trigger","data":{"canRetry":"false","errorC
+02日 09:35:49.04 [FarmTask]: 📋 芭芭农场任务面板: 发现 23 个任务项:
+02日 09:35:49.04 [FarmTask]:   [1/23] 45287 | did=45287 | taskType=task_sign | actionType= | 进度: 已完成(1/1)
+02日 09:35:49.04 [FarmTask]:   [2/23] 搜一搜你喜欢的商品 | did=90023 | taskType=task_jump | actionType=ACTION_ND | 进度: 待执行(1/4)
+02日 09:35:49.04 [FarmTask]:   [3/23] 农场百科问答 | did=45310 | taskType=task_customize | actionType=NPC_TALK | 进度: 已完成(1/1)
+02日 09:35:49.04 [FarmTask]:   [4/23] 搜一搜你心仪的宝贝 | did=89639 | taskType=task_jump | actionType=ACTION_ND | 进度: 待执行(3/5)
+02日 09:35:49.04 [FarmTask]:   [5/23] 逛精选好物 | did=83906 | taskType=task_jump | actionType=ACTION_ND | 进度: 待执行(0/3)
+02日 09:35:49.04 [FarmTask]:   [6/23] 逛逛支付宝芭芭农场 | did=56217 | taskType=task_browse | actionType=ALIPAY_SWITCH | 进度: 待执行(0/1)
+02日 09:35:49.04 [FarmTask]:   [7/23] 去逛逛趣头条赚金币 | did=89940 | taskType=system_task_open | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 09:35:49.04 [FarmTask]:   [8/23] 看精彩视频去提现 | did=92055 | taskType=task_jump | actionType=VISIT | 进度: 待执行(0/1)
+02日 09:35:49.04 [FarmTask]:   [9/23] 去淘金币逛买更省钱 | did=93729 | taskType=system_task_browse | actionType=VISIT | 进度: 待执行(0/1)
+02日 09:35:49.04 [FarmTask]:   [10/23] 浏览国货严选红包抵扣 | did=107708 | taskType=system_task_browse | actionType=VISIT | 进度: 待执行(0/1)
+02日 09:35:49.04 [FarmTask]:   [11/23] 去美团短视频领现金 | did=84144 | taskType=system_task_open | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 09:35:49.04 [FarmTask]:   [12/23] 去蚂蚁新村收木兰币 | did=47153 | taskType=task_open | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 09:35:49.04 [FarmTask]:   [13/23] 玩一玩疯狂水世界 | did=96681 | taskType=system_task_browse | actionType=VISIT | 进度: 待执行(0/1)
+02日 09:35:49.04 [FarmTask]:   [14/23] 去省钱卡领红包 | did=89495 | taskType=system_task_browse | actionType=VISIT | 进度: 待执行(0/1)
+02日 09:35:49.04 [FarmTask]:   [15/23] 点击商品领优惠红包 | did=98740 | taskType=task_jump | actionType=VISIT | 进度: 待执行(0/1)
+02日 09:35:49.04 [FarmTask]:   [16/23] 去头条刷热点领现金 | did=93088 | taskType=system_task_open | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 09:35:49.04 [FarmTask]:   [17/23] 去头条极速版刷热点 | did=93824 | taskType=system_task_open | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 09:35:49.04 [FarmTask]:   [18/23] 去快手极速版领福利 | did=45359 | taskType=task_open | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 09:35:49.04 [FarmTask]:   [19/23] 去中国移动抽百元话费 | did=68329 | taskType=system_task_open | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 09:35:49.04 [FarmTask]:   [20/23] 领肥料礼包 | did=45291 | taskType=task_sign | actionType=SIGN | 进度: 已完成(1/1)
+02日 09:35:49.04 [FarmTask]:   [21/23] 邀请好友助力 | did=101181 | taskType=system_share | actionType=SYSTEM_SHARE | 进度: 待执行(0/3)
+02日 09:35:49.04 [FarmTask]:   [22/23] 去微博看看热搜 | did=71932 | taskType=task_jump | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 09:35:49.04 [FarmTask]:   [23/23] 发评价得肥料 | did=88202 | taskType=system_task_customize | actionType=VISIT | 进度: 待执行(0/1)
+02日 09:35:49.06 [FarmTask]: 农场任务[逛逛支付宝芭芭农场] 为分享助力类，已由设置关闭 (跳过)
+02日 09:35:49.06 [FarmTask]: 农场任务[去逛逛趣头条赚金币] 为第三方外部App跳转类(快手/头条/美团/菜鸟/闲鱼/百度等)，已由设置关闭 (跳过)
+02日 09:35:49.07 [FarmTask]: 农场任务[看精彩视频去提现] 为游戏互动类，已由设置关闭 (跳过)
+02日 09:35:49.07 [FarmTask]: 🔍 农场任务开始[去淘金币逛买更省钱] (当前进度: 0/1, 计划执行 1 轮)
+02日 09:36:25.82 [FarmTask]: ⚠️ 农场任务[去淘金币逛买更省钱] 第 1 轮未完成: rule_not_match (FROM_FILTER_NOT_HIT:from filter not hit)
+02日 09:36:25.84 [FarmTask]: 农场任务[去美团短视频领现金] 为第三方外部App跳转类(快手/头条/美团/菜鸟/闲鱼/百度等)，已由设置关闭 (跳过)
+02日 09:36:25.85 [FarmTask]: 农场任务[去蚂蚁新村收木兰币] 为第三方外部App跳转类(快手/头条/美团/菜鸟/闲鱼/百度等)，已由设置关闭 (跳过)
+02日 09:36:25.86 [FarmTask]: 农场任务[玩一玩疯狂水世界] 为游戏互动类，已由设置关闭 (跳过)
+02日 09:36:25.87 [FarmTask]: 农场任务[点击商品领优惠红包] 为端内交互型任务(文案含「点击商品」)，纯接口无法模拟点击，自动跳过以规避风控
+02日 09:36:25.87 [FarmTask]: 农场任务[去头条刷热点领现金] 为第三方外部App跳转类(快手/头条/美团/菜鸟/闲鱼/百度等)，已由设置关闭 (跳过)
+02日 09:36:25.88 [FarmTask]: 农场任务[去头条极速版刷热点] 为第三方外部App跳转类(快手/头条/美团/菜鸟/闲鱼/百度等)，已由设置关闭 (跳过)
+02日 09:36:25.89 [FarmTask]: 农场任务[去快手极速版领福利] 为第三方外部App跳转类(快手/头条/美团/菜鸟/闲鱼/百度等)，已由设置关闭 (跳过)
+02日 09:36:25.90 [FarmTask]: 农场任务[去中国移动抽百元话费] 为第三方外部App跳转类(快手/头条/美团/菜鸟/闲鱼/百度等)，已由设置关闭 (跳过)
+02日 09:36:30.84 [FarmTask]: ℹ️ 农场任务[领肥料礼包] 为自动发放类，跳过手动领取
+02日 09:36:30.84 [FarmTask]: 农场任务[邀请好友助力] 为分享助力类，已由设置关闭 (跳过)
+02日 09:36:30.85 [FarmTask]: 农场任务[去微博看看热搜] 为第三方外部App跳转类(快手/头条/美团/菜鸟/闲鱼/百度等)，已由设置关闭 (跳过)
+02日 09:36:30.86 [FarmTask]: 农场任务[发评价得肥料] 为游戏互动类，已由设置关闭 (跳过)
+02日 09:36:30.88 [FarmTask]: 农场：阶段四·只读盘点(浇水)
+02日 09:36:31.07 [FarmTask]: 📋 农场盘点: 可浇水 0 次, 每次消耗 600 肥料, 当前阶段: [糖分积聚]
+02日 10:04:02.24 [FarmTask]: 🌱 芭芭农场任务流程启动
+02日 10:04:02.26 [FarmTask]: 🌱 农场——限时挑战·连续签到——
+02日 10:04:03.67 [FarmTask]: ⚠️ 农场限时签到存在待核实记录或存储不可用，未重复发送
+02日 10:04:03.73 [FarmTask]: ⏰ 芭芭农场——桌面小组件·明日7点领肥料——
+02日 10:04:05.07 [FarmTask]: ⚠️ 农场桌面小组件: 领取响应未确认，未标记完成
+02日 10:04:05.08 [FarmTask]: 🐰 芭芭农场——兔子挖肥料(只读检测)——
+02日 10:04:06.29 [FarmTask]: 🐰 兔子挖肥料: 当前累积 50.0/50.0 肥料 (挖肥速度: 0.5/s, 等级: black)
+02日 10:04:06.29 [FarmTask]: 🐰 兔子挖肥料: 已累积满 50 肥料 (50.0/50.0)，开始领取...
+02日 10:04:06.44 [FarmTask]: ⚠️ 🐰 兔子挖肥料: 领取未确认
+02日 10:04:06.45 [FarmTask]: 📖 芭芭农场看小说领肥料: 今日所有阅读奖励已领完 (跳过)
+02日 10:04:06.45 [FarmTask]: 🌱 农场——家庭亲密度领肥料——
+02日 10:04:07.76 [FarmTask]: 🌱 农场·家庭亲密度 (当前亲密度 150): 共 3 个档位奖励已全部领取完毕
+02日 10:04:07.81 [FarmTask]: 🌱 农场——集肥料·自动做任务启动——
+02日 10:04:12.86 [FarmTask]: 🌱 农场果园签到中...
+02日 10:04:12.86 [FarmTask]: ⚠️ 农场果园签到存在待核实记录或存储不可用，未发送点击和结算
+02日 10:04:13.11 [FarmTask]: 📋 芭芭农场任务面板: 发现 23 个任务项:
+02日 10:04:13.11 [FarmTask]:   [1/23] 45287 | did=45287 | taskType=task_sign | actionType= | 进度: 已完成(1/1)
+02日 10:04:13.11 [FarmTask]:   [2/23] 搜一搜你喜欢的商品 | did=90023 | taskType=task_jump | actionType=ACTION_ND | 进度: 待执行(1/4)
+02日 10:04:13.11 [FarmTask]:   [3/23] 农场百科问答 | did=45310 | taskType=task_customize | actionType=NPC_TALK | 进度: 已完成(1/1)
+02日 10:04:13.11 [FarmTask]:   [4/23] 发现精选好物 | did=89639 | taskType=task_jump | actionType=ACTION_ND | 进度: 待执行(3/5)
+02日 10:04:13.11 [FarmTask]:   [5/23] 逛精选好物 | did=83906 | taskType=task_jump | actionType=ACTION_ND | 进度: 待执行(0/3)
+02日 10:04:13.11 [FarmTask]:   [6/23] 逛逛支付宝芭芭农场 | did=56217 | taskType=task_browse | actionType=ALIPAY_SWITCH | 进度: 待执行(0/1)
+02日 10:04:13.11 [FarmTask]:   [7/23] 去逛逛趣头条赚金币 | did=89940 | taskType=system_task_open | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 10:04:13.11 [FarmTask]:   [8/23] 看精彩视频去提现 | did=92055 | taskType=task_jump | actionType=VISIT | 进度: 待执行(0/1)
+02日 10:04:13.11 [FarmTask]:   [9/23] 去淘金币逛买更省钱 | did=93729 | taskType=system_task_browse | actionType=VISIT | 进度: 待执行(0/1)
+02日 10:04:13.11 [FarmTask]:   [10/23] 浏览国货严选红包抵扣 | did=107708 | taskType=system_task_browse | actionType=VISIT | 进度: 待执行(0/1)
+02日 10:04:13.11 [FarmTask]:   [11/23] 去美团短视频领现金 | did=84144 | taskType=system_task_open | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 10:04:13.11 [FarmTask]:   [12/23] 去蚂蚁新村收木兰币 | did=47153 | taskType=task_open | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 10:04:13.11 [FarmTask]:   [13/23] 去三国冰河时代玩一玩 | did=96681 | taskType=system_task_browse | actionType=VISIT | 进度: 待执行(0/1)
+02日 10:04:13.11 [FarmTask]:   [14/23] 去省钱卡领红包 | did=89495 | taskType=system_task_browse | actionType=VISIT | 进度: 待执行(0/1)
+02日 10:04:13.11 [FarmTask]:   [15/23] 点击商品领优惠红包 | did=98740 | taskType=task_jump | actionType=VISIT | 进度: 待执行(0/1)
+02日 10:04:13.11 [FarmTask]:   [16/23] 去头条刷热点领现金 | did=93088 | taskType=system_task_open | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 10:04:13.11 [FarmTask]:   [17/23] 去头条极速版刷热点 | did=93824 | taskType=system_task_open | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 10:04:13.11 [FarmTask]:   [18/23] 去快手极速版领福利 | did=45359 | taskType=task_open | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 10:04:13.11 [FarmTask]:   [19/23] 去中国移动抽百元话费 | did=68329 | taskType=system_task_open | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 10:04:13.11 [FarmTask]:   [20/23] 领肥料礼包 | did=45291 | taskType=task_sign | actionType=SIGN | 进度: 已完成(1/1)
+02日 10:04:13.11 [FarmTask]:   [21/23] 邀请好友助力 | did=101181 | taskType=system_share | actionType=SYSTEM_SHARE | 进度: 待执行(0/3)
+02日 10:04:13.11 [FarmTask]:   [22/23] 去微博看看热搜 | did=71932 | taskType=task_jump | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 10:04:13.11 [FarmTask]:   [23/23] 发评价得肥料 | did=88202 | taskType=system_task_customize | actionType=VISIT | 进度: 待执行(0/1)
+02日 10:04:13.13 [FarmTask]: 农场任务[逛逛支付宝芭芭农场] 为分享助力类，已由设置关闭 (跳过)
+02日 10:04:13.13 [FarmTask]: 农场任务[去逛逛趣头条赚金币] 为第三方外部App跳转类(快手/头条/美团/菜鸟/闲鱼/百度等)，已由设置关闭 (跳过)
+02日 10:04:13.13 [FarmTask]: 农场任务[看精彩视频去提现] 为游戏互动类，已由设置关闭 (跳过)
+02日 10:04:18.13 [FarmTask]: ⚠️ 农场任务[去淘金币逛买更省钱] 上次结算待核实，停止重复提交
+02日 10:04:18.16 [FarmTask]: 农场任务[去美团短视频领现金] 为第三方外部App跳转类(快手/头条/美团/菜鸟/闲鱼/百度等)，已由设置关闭 (跳过)
+02日 10:04:18.18 [FarmTask]: 农场任务[去蚂蚁新村收木兰币] 为第三方外部App跳转类(快手/头条/美团/菜鸟/闲鱼/百度等)，已由设置关闭 (跳过)
+02日 10:04:18.19 [FarmTask]: 农场任务[去三国冰河时代玩一玩] 为游戏互动类，已由设置关闭 (跳过)
+02日 10:04:18.20 [FarmTask]: 农场任务[点击商品领优惠红包] 为端内交互型任务(文案含「点击商品」)，纯接口无法模拟点击，自动跳过以规避风控
+02日 10:04:18.21 [FarmTask]: 农场任务[去头条刷热点领现金] 为第三方外部App跳转类(快手/头条/美团/菜鸟/闲鱼/百度等)，已由设置关闭 (跳过)
+02日 10:04:18.22 [FarmTask]: 农场任务[去头条极速版刷热点] 为第三方外部App跳转类(快手/头条/美团/菜鸟/闲鱼/百度等)，已由设置关闭 (跳过)
+02日 10:04:18.23 [FarmTask]: 农场任务[去快手极速版领福利] 为第三方外部App跳转类(快手/头条/美团/菜鸟/闲鱼/百度等)，已由设置关闭 (跳过)
+02日 10:04:18.23 [FarmTask]: 农场任务[去中国移动抽百元话费] 为第三方外部App跳转类(快手/头条/美团/菜鸟/闲鱼/百度等)，已由设置关闭 (跳过)
+02日 10:04:18.25 [FarmTask]: 农场任务[邀请好友助力] 为分享助力类，已由设置关闭 (跳过)
+02日 10:04:18.26 [FarmTask]: 农场任务[去微博看看热搜] 为第三方外部App跳转类(快手/头条/美团/菜鸟/闲鱼/百度等)，已由设置关闭 (跳过)
+02日 10:04:18.26 [FarmTask]: 农场任务[发评价得肥料] 为游戏互动类，已由设置关闭 (跳过)
+02日 10:04:18.27 [FarmTask]: 农场：阶段四·只读盘点(浇水)
+02日 10:04:18.41 [FarmTask]: 📋 农场盘点: 可浇水 0 次, 每次消耗 600 肥料, 当前阶段: [糖分积聚]
+02日 11:15:07.87 [FarmTask]: 🌱 芭芭农场任务流程启动
+02日 11:15:07.90 [FarmTask]: 🌱 农场——限时挑战·连续签到——
+02日 11:15:08.56 [FarmTask]: ⚠️ 农场限时签到存在待核实记录或存储不可用，未重复发送
+02日 11:15:08.59 [FarmTask]: ⏰ 芭芭农场——桌面小组件·明日7点领肥料——
+02日 11:15:09.87 [FarmTask]: ⚠️ 农场桌面小组件: 领取响应未确认，未标记完成
+02日 11:15:09.88 [FarmTask]: 🐰 芭芭农场——兔子挖肥料(只读检测)——
+02日 11:15:10.37 [FarmTask]: 🐰 兔子挖肥料: 当前累积 50.0/50.0 肥料 (挖肥速度: 0.2/s, 等级: black)
+02日 11:15:10.37 [FarmTask]: 🐰 兔子挖肥料: 已累积满 50 肥料 (50.0/50.0)，开始领取...
+02日 11:15:10.51 [FarmTask]: ⚠️ 🐰 兔子挖肥料: 领取未确认
+02日 11:15:10.60 [FarmTask]: 📖 芭芭农场看小说领肥料: 今日所有阅读奖励已领完 (跳过)
+02日 11:15:10.65 [FarmTask]: 🌱 农场——家庭亲密度领肥料——
+02日 11:15:11.09 [FarmTask]: 🌱 农场·家庭亲密度 (当前亲密度 150): 共 3 个档位奖励已全部领取完毕
+02日 11:15:11.09 [FarmTask]: 🌱 农场——集肥料·自动做任务启动——
+02日 11:15:11.49 [FarmTask]: 🌱 农场果园签到中...
+02日 11:15:11.49 [FarmTask]: ⚠️ 农场果园签到存在待核实记录或存储不可用，未发送点击和结算
+02日 11:15:11.94 [FarmTask]: 📋 芭芭农场任务面板: 发现 23 个任务项:
+02日 11:15:11.94 [FarmTask]:   [1/23] 45287 | did=45287 | taskType=task_sign | actionType= | 进度: 已完成(1/1)
+02日 11:15:11.94 [FarmTask]:   [2/23] 看严选推荐商品 | did=90023 | taskType=task_jump | actionType=ACTION_ND | 进度: 待执行(1/4)
+02日 11:15:11.94 [FarmTask]:   [3/23] 农场百科问答 | did=45310 | taskType=task_customize | actionType=NPC_TALK | 进度: 已完成(1/1)
+02日 11:15:11.94 [FarmTask]:   [4/23] 发现精选好物 | did=89639 | taskType=task_jump | actionType=ACTION_ND | 进度: 待执行(3/5)
+02日 11:15:11.94 [FarmTask]:   [5/23] 逛精选好物 | did=83906 | taskType=task_jump | actionType=ACTION_ND | 进度: 待执行(0/3)
+02日 11:15:11.94 [FarmTask]:   [6/23] 逛逛支付宝芭芭农场 | did=56217 | taskType=task_browse | actionType=ALIPAY_SWITCH | 进度: 待执行(0/1)
+02日 11:15:11.94 [FarmTask]:   [7/23] 去逛逛趣头条赚金币 | did=89940 | taskType=system_task_open | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 11:15:11.94 [FarmTask]:   [8/23] 去菜鸟裹酱每天领PS5 | did=105927 | taskType=task_jump | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 11:15:11.94 [FarmTask]:   [9/23] 去淘金币逛买更省钱 | did=93729 | taskType=system_task_browse | actionType=VISIT | 进度: 待执行(0/1)
+02日 11:15:11.94 [FarmTask]:   [10/23] 浏览国货严选红包抵扣 | did=107708 | taskType=system_task_browse | actionType=VISIT | 进度: 待执行(0/1)
+02日 11:15:11.94 [FarmTask]:   [11/23] 去美团短视频领现金 | did=84144 | taskType=system_task_open | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 11:15:11.94 [FarmTask]:   [12/23] 去蚂蚁新村收木兰币 | did=47153 | taskType=task_open | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 11:15:11.94 [FarmTask]:   [13/23] 去三国冰河时代玩一玩 | did=96681 | taskType=system_task_browse | actionType=VISIT | 进度: 待执行(0/1)
+02日 11:15:11.94 [FarmTask]:   [14/23] 去闲鱼币领现金红包 | did=71790 | taskType=task_jump | actionType=VISIT | 进度: 待执行(0/1)
+02日 11:15:11.94 [FarmTask]:   [15/23] 点击商品领优惠红包 | did=98740 | taskType=task_jump | actionType=VISIT | 进度: 待执行(0/1)
+02日 11:15:11.94 [FarmTask]:   [16/23] 去头条刷热点领现金 | did=93088 | taskType=system_task_open | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 11:15:11.94 [FarmTask]:   [17/23] 去头条极速版刷热点 | did=93824 | taskType=system_task_open | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 11:15:11.94 [FarmTask]:   [18/23] 去快手极速版领福利 | did=45359 | taskType=task_open | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 11:15:11.94 [FarmTask]:   [19/23] 去中国移动抽百元话费 | did=68329 | taskType=system_task_open | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 11:15:11.94 [FarmTask]:   [20/23] 领肥料礼包 | did=45291 | taskType=task_sign | actionType=SIGN | 进度: 已完成(1/1)
+02日 11:15:11.94 [FarmTask]:   [21/23] 邀请好友助力 | did=101181 | taskType=system_share | actionType=SYSTEM_SHARE | 进度: 待执行(0/3)
+02日 11:15:11.94 [FarmTask]:   [22/23] 去微博看看热搜 | did=71932 | taskType=task_jump | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 11:15:11.94 [FarmTask]:   [23/23] 发评价得肥料 | did=88202 | taskType=system_task_customize | actionType=VISIT | 进度: 待执行(0/1)
+02日 11:15:11.95 [FarmTask]: 农场任务[逛逛支付宝芭芭农场] 为购买交易类(assetsMode=PURCHASE)，自动跳过
+02日 11:15:11.96 [FarmTask]: 农场任务[去逛逛趣头条赚金币] 为购买交易类(assetsMode=PURCHASE)，自动跳过
+02日 11:15:11.96 [FarmTask]: 农场任务[去菜鸟裹酱每天领PS5] 为购买交易类(assetsMode=PURCHASE)，自动跳过
+02日 11:15:11.96 [FarmTask]: 农场任务[去淘金币逛买更省钱] 为购买交易类(assetsMode=PURCHASE)，自动跳过
+02日 11:15:11.96 [FarmTask]: 农场任务[去美团短视频领现金] 为购买交易类(assetsMode=PURCHASE)，自动跳过
+02日 11:15:11.97 [FarmTask]: 农场任务[去蚂蚁新村收木兰币] 为第三方外部App跳转类(快手/头条/美团/菜鸟/闲鱼/百度等)，已由设置关闭 (跳过)
+02日 11:15:11.97 [FarmTask]: 农场任务[去三国冰河时代玩一玩] 为购买交易类(assetsMode=PURCHASE)，自动跳过
+02日 11:15:11.97 [FarmTask]: 农场任务[去闲鱼币领现金红包] 为购买交易类(assetsMode=PURCHASE)，自动跳过
+02日 11:15:11.97 [FarmTask]: 农场任务[点击商品领优惠红包] 为购买交易类(assetsMode=PURCHASE)，自动跳过
+02日 11:15:11.97 [FarmTask]: 农场任务[去头条刷热点领现金] 为购买交易类(assetsMode=PURCHASE)，自动跳过
+02日 11:15:11.98 [FarmTask]: 农场任务[去头条极速版刷热点] 为购买交易类(assetsMode=PURCHASE)，自动跳过
+02日 11:15:11.98 [FarmTask]: 农场任务[去快手极速版领福利] 为购买交易类(assetsMode=PURCHASE)，自动跳过
+02日 11:15:11.98 [FarmTask]: 农场任务[去中国移动抽百元话费] 为购买交易类(assetsMode=PURCHASE)，自动跳过
+02日 11:15:11.98 [FarmTask]: 农场任务[邀请好友助力] 为分享助力类，已由设置关闭 (跳过)
+02日 11:15:11.99 [FarmTask]: 农场任务[去微博看看热搜] 为购买交易类(assetsMode=PURCHASE)，自动跳过
+02日 11:15:11.99 [FarmTask]: 农场任务[发评价得肥料] 为游戏互动类，已由设置关闭 (跳过)
+02日 11:15:12.00 [FarmTask]: 农场：阶段四·只读盘点(浇水)
+02日 11:15:12.22 [FarmTask]: 📋 农场盘点: 可浇水 0 次, 每次消耗 600 肥料, 当前阶段: [糖分积聚]
+02日 11:22:24.83 [FarmTask]: 🌱 芭芭农场任务流程启动
+02日 11:22:24.87 [FarmTask]: 🌱 农场——限时挑战·连续签到——
+02日 11:22:25.49 [FarmTask]: ⚠️ 农场限时签到存在待核实记录或存储不可用，未重复发送
+02日 11:22:25.54 [FarmTask]: ⏰ 芭芭农场——桌面小组件·明日7点领肥料——
+02日 11:22:26.78 [FarmTask]: ⚠️ 农场桌面小组件: 领取响应未确认，未标记完成
+02日 11:22:26.80 [FarmTask]: 🐰 芭芭农场——兔子挖肥料(只读检测)——
+02日 11:22:27.29 [FarmTask]: 🐰 兔子挖肥料: 当前累积 0.4/5.0 肥料 (挖肥速度: 0.001/s, 等级: black)
+02日 11:22:27.29 [FarmTask]: 🐰 兔子挖肥料: 肥料未满 50 (当前 0.4/5.0)，保持只读，暂不领取
+02日 11:22:27.32 [FarmTask]: 📖 芭芭农场看小说领肥料: 今日所有阅读奖励已领完 (跳过)
+02日 11:22:27.35 [FarmTask]: 🌱 农场——家庭亲密度领肥料——
+02日 11:22:27.56 [FarmTask]: 🌱 农场·家庭亲密度 (当前亲密度 150): 共 3 个档位奖励已全部领取完毕
+02日 11:22:27.60 [FarmTask]: 🌱 农场——集肥料·自动做任务启动——
+02日 11:22:28.71 [FarmTask]: 🌱 农场果园签到中...
+02日 11:22:28.71 [FarmTask]: ⚠️ 农场果园签到存在待核实记录或存储不可用，未发送点击和结算
+02日 11:22:28.94 [FarmTask]: 📋 芭芭农场任务面板: 发现 23 个任务项:
+02日 11:22:28.94 [FarmTask]:   [1/23] 45287 | did=45287 | taskType=task_sign | actionType= | 进度: 已完成(1/1)
+02日 11:22:28.94 [FarmTask]:   [2/23] 搜一搜你喜欢的商品 | did=90023 | taskType=task_jump | actionType=ACTION_ND | 进度: 待执行(1/4)
+02日 11:22:28.94 [FarmTask]:   [3/23] 农场百科问答 | did=45310 | taskType=task_customize | actionType=NPC_TALK | 进度: 已完成(1/1)
+02日 11:22:28.94 [FarmTask]:   [4/23] 搜一搜你心仪的宝贝 | did=89639 | taskType=task_jump | actionType=ACTION_ND | 进度: 待执行(3/5)
+02日 11:22:28.94 [FarmTask]:   [5/23] 逛精选好物 | did=83906 | taskType=task_jump | actionType=ACTION_ND | 进度: 待执行(0/3)
+02日 11:22:28.94 [FarmTask]:   [6/23] 逛逛支付宝芭芭农场 | did=56217 | taskType=task_browse | actionType=ALIPAY_SWITCH | 进度: 待执行(0/1)
+02日 11:22:28.94 [FarmTask]:   [7/23] 去逛逛趣头条赚金币 | did=89940 | taskType=system_task_open | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 11:22:28.94 [FarmTask]:   [8/23] 去菜鸟裹酱每天领PS5 | did=105927 | taskType=task_jump | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 11:22:28.94 [FarmTask]:   [9/23] 去淘金币逛买更省钱 | did=93729 | taskType=system_task_browse | actionType=VISIT | 进度: 待执行(0/1)
+02日 11:22:28.94 [FarmTask]:   [10/23] 浏览国货严选红包抵扣 | did=107708 | taskType=system_task_browse | actionType=VISIT | 进度: 待执行(0/1)
+02日 11:22:28.94 [FarmTask]:   [11/23] 去美团短视频领现金 | did=84144 | taskType=system_task_open | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 11:22:28.94 [FarmTask]:   [12/23] 去蚂蚁新村收木兰币 | did=47153 | taskType=task_open | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 11:22:28.94 [FarmTask]:   [13/23] 玩一玩疯狂水世界 | did=96681 | taskType=system_task_browse | actionType=VISIT | 进度: 待执行(0/1)
+02日 11:22:28.94 [FarmTask]:   [14/23] 去闲鱼币领现金红包 | did=71790 | taskType=task_jump | actionType=VISIT | 进度: 待执行(0/1)
+02日 11:22:28.94 [FarmTask]:   [15/23] 点击商品领优惠红包 | did=98740 | taskType=task_jump | actionType=VISIT | 进度: 待执行(0/1)
+02日 11:22:28.94 [FarmTask]:   [16/23] 去头条刷热点领现金 | did=93088 | taskType=system_task_open | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 11:22:28.94 [FarmTask]:   [17/23] 去头条极速版刷热点 | did=93824 | taskType=system_task_open | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 11:22:28.94 [FarmTask]:   [18/23] 去快手极速版领福利 | did=45359 | taskType=task_open | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 11:22:28.94 [FarmTask]:   [19/23] 去中国移动抽百元话费 | did=68329 | taskType=system_task_open | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 11:22:28.94 [FarmTask]:   [20/23] 领肥料礼包 | did=45291 | taskType=task_sign | actionType=SIGN | 进度: 已完成(1/1)
+02日 11:22:28.94 [FarmTask]:   [21/23] 邀请好友助力 | did=101181 | taskType=system_share | actionType=SYSTEM_SHARE | 进度: 待执行(0/3)
+02日 11:22:28.94 [FarmTask]:   [22/23] 去微博看看热搜 | did=71932 | taskType=task_jump | actionType=SYSTEM_SWITCH | 进度: 待执行(0/1)
+02日 11:22:28.94 [FarmTask]:   [23/23] 发评价得肥料 | did=88202 | taskType=system_task_customize | actionType=VISIT | 进度: 待执行(0/1)
+02日 11:22:28.97 [FarmTask]: 农场任务[逛逛支付宝芭芭农场] 为购买交易类(assetsMode=PURCHASE)，自动跳过
+02日 11:22:28.98 [FarmTask]: 农场任务[去逛逛趣头条赚金币] 为购买交易类(assetsMode=PURCHASE)，自动跳过
+02日 11:22:28.99 [FarmTask]: 农场任务[去菜鸟裹酱每天领PS5] 为购买交易类(assetsMode=PURCHASE)，自动跳过
+02日 11:22:28.99 [FarmTask]: 农场任务[去淘金币逛买更省钱] 为购买交易类(assetsMode=PURCHASE)，自动跳过
+02日 11:22:29.01 [FarmTask]: 农场任务[去美团短视频领现金] 为购买交易类(assetsMode=PURCHASE)，自动跳过
+02日 11:22:29.03 [FarmTask]: 农场任务[去蚂蚁新村收木兰币] 为第三方外部App跳转类(快手/头条/美团/菜鸟/闲鱼/百度等)，已由设置关闭 (跳过)
+02日 11:22:29.04 [FarmTask]: 农场任务[玩一玩疯狂水世界] 为购买交易类(assetsMode=PURCHASE)，自动跳过
+02日 11:22:29.05 [FarmTask]: 农场任务[去闲鱼币领现金红包] 为购买交易类(assetsMode=PURCHASE)，自动跳过
+02日 11:22:29.06 [FarmTask]: 农场任务[点击商品领优惠红包] 为购买交易类(assetsMode=PURCHASE)，自动跳过
+02日 11:22:29.06 [FarmTask]: 农场任务[去头条刷热点领现金] 为购买交易类(assetsMode=PURCHASE)，自动跳过
+02日 11:22:29.08 [FarmTask]: 农场任务[去头条极速版刷热点] 为购买交易类(assetsMode=PURCHASE)，自动跳过
+02日 11:22:29.09 [FarmTask]: 农场任务[去快手极速版领福利] 为购买交易类(assetsMode=PURCHASE)，自动跳过
+02日 11:22:29.09 [FarmTask]: 农场任务[去中国移动抽百元话费] 为购买交易类(assetsMode=PURCHASE)，自动跳过
+02日 11:22:29.10 [FarmTask]: 农场任务[邀请好友助力] 为分享助力类，已由设置关闭 (跳过)
+02日 11:22:29.10 [FarmTask]: 农场任务[去微博看看热搜] 为购买交易类(assetsMode=PURCHASE)，自动跳过
+02日 11:22:29.11 [FarmTask]: 农场任务[发评价得肥料] 为游戏互动类，已由设置关闭 (跳过)
+02日 11:22:29.15 [FarmTask]: 农场：阶段四·只读盘点(浇水)
+02日 11:22:29.33 [FarmTask]: 📋 农场盘点: 可浇水 0 次, 每次消耗 600 肥料, 当前阶段: [糖分积聚]

@@ -47,3 +47,8 @@ __pycache__/
 # Diagnostics: ignore raw logs, keep the sanitized ones
 !diagnostics/logs/*.log
 !diagnostics/logs/*.txt
+
+# Round logs are sanitized and intentionally tracked
+!diagnostics/round-*/**/** 
+!diagnostics/round-*/*.log
+!diagnostics/round-*/*.md
