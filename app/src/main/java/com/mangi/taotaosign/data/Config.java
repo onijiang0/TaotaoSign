@@ -171,12 +171,7 @@ public class Config {
         // 先回写当前 UI/ModelConfig 上的真实值，否则比较的永远是旧快照
         INSTANCE.collectFromModels();
         String json = null;
-        File configV2File;
-        if (StringUtil.isEmpty(userId)) {
-            configV2File = Files.getDefaultConfigV2File();
-        } else {
-            configV2File = Files.getConfigV2File(userId);
-        }
+        File configV2File = Files.getDefaultConfigV2File();
         if (configV2File.exists()) {
             json = Files.readFromFile(configV2File);
         }
@@ -213,15 +208,10 @@ public class Config {
         }
         boolean success;
         try {
-            if (StringUtil.isEmpty(userId)) {
-                userId = "默认";
-                success = Files.setDefaultConfigV2File(json);
-                String curUid = UserMap.getCurrentUserId();
-                if (!StringUtil.isEmpty(curUid) && !"default_tb_user".equals(curUid)) {
-                    Files.setConfigV2File(curUid, json);
-                }
-            } else {
-                success = Files.setConfigV2File(userId, json);
+            success = Files.setDefaultConfigV2File(json);
+            String mirrorUid = !StringUtil.isEmpty(userId) ? userId : UserMap.getCurrentUserId();
+            if (!StringUtil.isEmpty(mirrorUid) && !"default_tb_user".equals(mirrorUid)) {
+                Files.setConfigV2File(mirrorUid, json);
             }
             INSTANCE.syncToModels();
             if (!success) {
@@ -275,18 +265,22 @@ public class Config {
         String userName = "";
         File configV2File = null;
         try {
-            if (StringUtil.isEmpty(userId)) {
-                configV2File = Files.getDefaultConfigV2File();
-                userName = "默认";
-                if (!configV2File.exists()) {
-                    Log.record(TAG, "默认配置文件不存在，初始化新配置");
-                    unload();
-                    Files.write2File(toSaveStr(), configV2File);
+            configV2File = Files.getDefaultConfigV2File();
+            userName = "全局配置";
+            if (!configV2File.exists() && !StringUtil.isEmpty(userId)) {
+                File legacyUserFile = Files.getConfigV2File(userId);
+                if (legacyUserFile.exists()) {
+                    String legacyJson = Files.readFromFile(legacyUserFile);
+                    if (!StringUtil.isEmpty(legacyJson)) {
+                        Files.write2File(legacyJson, configV2File);
+                        Log.record(TAG, "已迁移账号旧配置至全局配置");
+                    }
                 }
-            } else {
-                configV2File = Files.getConfigV2File(userId);
-                UserEntity userEntity = UserMap.get(userId);
-                userName = (userEntity == null) ? userId : userEntity.getShowName();
+            }
+            if (!configV2File.exists()) {
+                Log.record(TAG, "全局配置文件不存在，初始化新配置");
+                unload();
+                Files.write2File(toSaveStr(), configV2File);
             }
 
             Log.record(TAG, "加载配置: " + userName);

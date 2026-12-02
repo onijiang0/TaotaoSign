@@ -95,10 +95,8 @@ public class SettingActivity extends BaseActivity {
                     }
                 }
         );
-        // 设置副标题
-        if (this.userName != null) {
-            setBaseSubtitle(getString(R.string.settings) + ": " + this.userName);
-        }
+        // 设置副标题（全局配置，运行状态按账号隔离）
+        setBaseSubtitle("全局配置 · 状态按账号隔离");
         initializeTabs();
     }
 

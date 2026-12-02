@@ -50,43 +50,34 @@ fun SettingsContent(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // 1. 任务与账号配置
+            // 1. 任务与调度配置（全局共用，状态按账号自动隔离）
             item {
                 Text(
-                    text = "任务与账号配置",
+                    text = "任务与调度",
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary
                 )
             }
 
-            if (userList.isEmpty()) {
-                item {
-                    SettingsItem(
-                        title = "初始任务配置",
-                        subtitle = "供首次识别账号时使用；已有账号请修改账号配置",
-                        icon = Icons.Rounded.Tune,
-                        onClick = { onEvent(MainActivity.MainUiEvent.OpenDefaultSettings) }
-                    )
+            item {
+                val primaryUser = userList.firstOrNull()
+                val subtitle = if (userList.isEmpty()) {
+                    "全局配置 · 首次识别淘宝账号后自动生效"
+                } else {
+                    "全局共用一套开关 · 签到与防重状态按账号隔离"
                 }
-            }
-
-            if (userList.size == 1) {
-                val onlyUser = userList.first()
-                val maskedName = (onlyUser.showName ?: onlyUser.userId ?: "").replace(Regex("\\d{8,}")) {
-                    it.value.take(3) + "****" + it.value.takeLast(4)
-                }
-                item {
-                    SettingsItem(
-                        title = "任务与调度设置",
-                        subtitle = if (maskedName.isNotBlank()) "当前账号：$maskedName" else "配置任务开关与调度策略",
-                        icon = Icons.Rounded.Tune,
-                        onClick = { onNavigateToSettings(onlyUser) }
-                    )
-                }
-            } else if (userList.size > 1) {
-                items(userList) { user ->
-                    UserItemCard(user = user, onClick = { onNavigateToSettings(user) })
-                }
+                SettingsItem(
+                    title = "任务与调度设置",
+                    subtitle = subtitle,
+                    icon = Icons.Rounded.Tune,
+                    onClick = {
+                        if (primaryUser != null) {
+                            onNavigateToSettings(primaryUser)
+                        } else {
+                            onEvent(MainActivity.MainUiEvent.OpenDefaultSettings)
+                        }
+                    }
+                )
             }
 
             // 2. 运行与维护工具 (替代旧支付宝扩展/RPC调试)
