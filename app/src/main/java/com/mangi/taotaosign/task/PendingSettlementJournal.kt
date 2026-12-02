@@ -24,26 +24,18 @@ internal class PendingSettlementJournal(private val directory: File) {
      */
     private companion object {
         const val MARKER_TTL_MS = 4 * 60 * 60 * 1000L
-        val DAY_KEY = SimpleDateFormat("yyyyMMdd", Locale.US)
+        val expiryLock = Any()
         val MARKER_NAME = Regex("[0-9a-f]{64}\\.pending")
         val SAFE_CATEGORIES = setOf("coin", "coin-sign", "coin-award", "farm", "farm-sign", "farm-award", "d11", "d11-award")
     }
 
-    private fun dayKey(timeMillis: Long): String = DAY_KEY.format(Date(timeMillis))
+    private fun dayKey(timeMillis: Long): String = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date(timeMillis))
 
     /** 标记是否已过期：跨天或超过 TTL 都算过期。 */
     private fun isStale(file: File): Boolean {
         if (!file.exists()) return false
         if (dayKey(file.lastModified()) != dayKey(System.currentTimeMillis())) return true
         return System.currentTimeMillis() - file.lastModified() > MARKER_TTL_MS
-    }
-
-    /** 若标记已过期则删除并返回 false（表示可以重新提交）。 */
-    private fun expireIfStale(file: File): Boolean {
-        if (isStale(file)) {
-            return !file.delete()
-        }
-        return false
     }
 
     private fun marker(account: String, category: String, scene: String, task: String): File? {
@@ -65,10 +57,9 @@ internal class PendingSettlementJournal(private val directory: File) {
     private fun createMarker(account: String, category: String, scene: String, task: String, coinFlag: String?): Boolean { return try {
         val file = marker(account, category, scene, task) ?: return false
         if (!directory.isDirectory && !directory.mkdirs()) return false
-        if (!file.createNewFile()) {
-            // 历史标记过期则清除重建，否则视为"可能已提交"拒绝
-            if (expireIfStale(file) && !file.createNewFile()) return false
-            if (file.exists()) return false
+        synchronized(expiryLock) {
+            if (isStale(file) && !file.delete()) return false
+            if (!file.createNewFile()) return false
         }
         // Retain the marker on any I/O failure: an uncertain write must never permit submission.
         val safeCategory = category.takeIf { it in SAFE_CATEGORIES } ?: "unknown"
@@ -135,19 +126,11 @@ internal class PendingSettlementJournal(private val directory: File) {
     fun isPending(account: String, category: String, scene: String, task: String): Boolean { return try {
         val file = marker(account, category, scene, task) ?: return true
         if (directory.exists() && !directory.isDirectory) return true
-        if (expireIfStale(file)) return false
-        file.exists()
+        synchronized(expiryLock) {
+            if (isStale(file)) file.delete()
+            file.exists()
+        }
     } catch (_: Exception) { true } }
-
-    /**
-     * 服务端已用确凿证据（query 返回该 deliveryId 且 reachLimit）证明结算完成，
-     * 此时清掉标记，避免它带着过期的 scene 永久阻断同名任务。
-     * 注意：只清"确认已完成"的情形；结果未知时仍然保留标记。
-     */
-    fun resolveConfirmed(account: String, category: String, scene: String, task: String): Boolean { return try {
-        val file = marker(account, category, scene, task) ?: return false
-        !file.exists() || file.delete()
-    } catch (_: Exception) { false } }
 
     fun resolve(account: String, category: String, scene: String, task: String): Boolean { return try {
         val file = marker(account, category, scene, task) ?: return false

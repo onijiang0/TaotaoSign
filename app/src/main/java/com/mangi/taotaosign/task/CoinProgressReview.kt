@@ -6,13 +6,6 @@ import kotlinx.serialization.json.*
 internal object CoinProgressReview {
     enum class Result { ADVANCED, COMPLETE, UNCONFIRMED }
 
-    /**
-     * 查询结果三态：除了"拿到该项进度"，还要能区分
-     *  - MISSING：请求成功，但返回列表里没有这个 deliveryId（该项已不在当期活动中）
-     *  - 解析失败/请求失败：null
-     * 历史遗留标记（旧 scene 5365 的 deliveryId）在当期 2141 列表里永远是 MISSING，
-     * 旧实现按 UNCONFIRMED 处理，导致标记永久无法解除。
-     */
     private fun progressOf(response: String, deliveryId: String): Result? {
         if (deliveryId.isBlank()) return null
         val root = try { Json.parseToJsonElement(response) as? JsonObject } catch (_: Exception) { null } ?: return null
@@ -38,8 +31,6 @@ internal object CoinProgressReview {
             val itemId = (item["id"] as? JsonPrimitive)?.contentOrNull
             parameterId == deliveryId || (parameterId.isNullOrEmpty() && itemId == deliveryId)
         }
-        // 请求成功但列表里找不到该项：视为该项已不在当期活动/已结算下线
-        if (matching.isEmpty()) return Result.COMPLETE
         val progress = matching.singleOrNull()?.get("progress") as? JsonObject ?: return Result.UNCONFIRMED
         if ((progress["reachLimit"] as? JsonPrimitive)?.booleanOrNull == true) return Result.COMPLETE
         return Result.UNCONFIRMED

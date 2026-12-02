@@ -92,6 +92,14 @@ class FarmTask : ModelTask() {
     }
 
     private var failures = TaskFailureSummary()
+    private fun claimFailureReason(response: JSONObject?): String {
+        val ret = response?.optJSONArray("ret")
+        if (ret != null && (0 until ret.length()).any { ret.optString(it).substringBefore("::") == "MISS_ACTION_ERROR" }) {
+            return "服务端未匹配该操作（MISS_ACTION_ERROR）"
+        }
+        return "领取响应未确认，未标记完成"
+    }
+
     private fun logFarmFailure(msg: String) {
         failures.record()
         logFarmWarn(msg)
@@ -384,13 +392,14 @@ class FarmTask : ModelTask() {
 
                 if (isSignSuccess) {
                     Status.setFlagToday(key)
+                    journal.resolveForActiveRun(account, "farm-sign", "challenge", "sign")
                     logFarm("🎉 芭芭农场限时挑战: 签到成功！")
                 } else if (isSignRepeat) {
                     Status.setFlagToday(key)
                     journal.resolveForActiveRun(account, "farm-sign", "challenge", "sign")
                     logFarm("ℹ️ 芭芭农场限时挑战: 今日挑战已完成 ✅")
                 } else {
-                    logFarmFailure("农场限时挑战签到响应未确认，未标记完成")
+                    logFarmFailure("农场限时挑战签到：${claimFailureReason(sJson)}")
                 }
             }
 
@@ -490,7 +499,7 @@ class FarmTask : ModelTask() {
                     Status.setFlagToday(key)
                     logFarm("🎉 农场桌面小组件: 7点肥料奖励领取成功！")
                 } else {
-                    logFarmFailure("农场桌面小组件: 领取响应未确认，未标记完成")
+                    logFarmFailure("农场桌面小组件：${claimFailureReason(cJson)}")
                 }
 
             } else {
@@ -609,8 +618,15 @@ class FarmTask : ModelTask() {
             val collectResp = RequestManager.requestString("mtop.tmall.farm.orchard.extra.set.security", collectReq.toString(), version = "1.0")
             val cJson = try { JSONObject(collectResp) } catch (_: Throwable) { null }
             val cData = cJson?.optJSONObject("data")
-            val isSuccess = cData?.optBoolean("isSuccess", false) == true ||
-                    cData?.optString("isSuccess", "") == "true"
+            val ret = cJson?.optJSONArray("ret")
+            val gatewayOk = ret != null && ret.length() > 0 && (0 until ret.length()).all {
+                ret.optString(it).substringBefore("::").equals("SUCCESS", true)
+            }
+            val collected = cData?.optDouble("colletedAmount", Double.NaN) ?: Double.NaN
+            val isSuccess = gatewayOk && cData != null &&
+                cData.optString("errorCode", "").lowercase() in setOf("", "success", "0") &&
+                if (cData.has("isSuccess")) cData.optBoolean("isSuccess", false)
+                else collected.isFinite() && collected > 0 && cData.optDouble("amount", Double.NaN) == 0.0
 
             if (isSuccess) {
                 val accReq = JSONObject().apply { put("sceneCode", "FUGUO") }
@@ -1114,12 +1130,14 @@ class FarmTask : ModelTask() {
 
                     if (isSuccess) {
                         Status.setFlagToday(sKey)
+                        journal.resolveForActiveRun(account, "farm-sign", "8773", did)
                         logFarm("✅ 农场果园立即签到请求成功，$ACTUAL_CREDIT_NOTICE")
                     } else if (isRepeat) {
                         Status.setFlagToday(sKey)
+                        journal.resolveForActiveRun(account, "farm-sign", "8773", did)
                         logFarm("ℹ️ 农场果园签到: 今日已完成过(无需重复签到) ✅")
                     } else {
-                        logFarmFailure("农场果园签到响应未确认: " + (if (tResp.length > 80) tResp.substring(0, 80) else tResp))
+                        logFarmFailure(if (ec.equals("user_task_not_get", true)) "农场果园签到被拒绝：服务端提示尚未领取任务" else "农场果园签到响应未确认")
                     }
 
                     break
@@ -1546,7 +1564,7 @@ class FarmTask : ModelTask() {
                 latest?.optBoolean("complete", false) == true || p?.optBoolean("reachLimit", false) == true || p?.optString("status") == "COMPLETE"
             ) == D11CompletionStatus.COMPLETE
             if (confirmed) {
-                if (pendingJournal.resolveConfirmed(pendingAccount, "farm", sceneId, did)) {
+                if (pendingJournal.resolveForActiveRun(pendingAccount, "farm", sceneId, did)) {
                     logFarm("农场任务[$title] 服务端确认已完成，已解除待核实状态")
                 } else {
                     logFarm("农场任务[$title] 服务端确认已完成（标记暂未解除，按完成处理）")

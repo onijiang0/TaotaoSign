@@ -93,29 +93,7 @@ object TradeTaskFilter {
         desc: String = "",
         assetsMode: String = ""
     ): Boolean {
-        // 1. 资产模式明确要求真实购买
-        if (assetsMode.equals("PURCHASE", ignoreCase = true)) return true
-
-        // 2. 结构化类型标识（最短匹配，不做模糊包含以免误伤）
-        val typeLower = taskType.lowercase()
-        val actionTypeLower = actionType.lowercase()
-        if (TRADE_TYPES.any { typeLower == it || typeLower.contains("trade") || typeLower.contains("_order") }) return true
-        if (actionTypeLower == "trade" || actionTypeLower.contains("purchase") && actionTypeLower.contains("pay")) return true
-
-        // 3. 豁免判断（阿里生态 / 内容浏览优先放行）
-        val text = "$title $desc"
-        if (EXEMPT_PHRASES.any { text.contains(it) }) {
-            // 即便是豁免文案，只要 action 命中真实交易链路仍需拦截
-            if (!TRADE_ACTION_MARKERS.any { action.contains(it, ignoreCase = true) }) {
-                return false
-            }
-        }
-
-        // 4. action URL 命中真实交易链路
-        if (TRADE_ACTION_MARKERS.any { action.contains(it, ignoreCase = true) }) return true
-
-        // 5. 精确交易短语
-        return PRECISE_TRADE_PHRASES.any { text.contains(it) }
+        return describeMatch(taskType, actionType, action, title, desc, assetsMode).isNotEmpty()
     }
 
     /** 供日志使用的命中原因（便于真机排查为什么跳过） */
@@ -127,7 +105,10 @@ object TradeTaskFilter {
         desc: String = "",
         assetsMode: String = ""
     ): String {
-        if (assetsMode.equals("PURCHASE", ignoreCase = true)) return "assetsMode=PURCHASE"
+        if (taskType.equals("task_jump", true) && actionType.equals("VISIT", true) &&
+            assetsMode.equals("PURCHASE", true)) return "task_jump + VISIT + PURCHASE"
+        if (desc.contains("点击商品")) return "描述含点击商品"
+        if (actionType.equals("trade", true) || (actionType.contains("purchase", true) && actionType.contains("pay", true))) return "actionType=$actionType"
         val typeLower = taskType.lowercase()
         if (TRADE_TYPES.any { typeLower == it || typeLower.contains("trade") || typeLower.contains("_order") }) {
             return "taskType=$taskType"
@@ -135,6 +116,7 @@ object TradeTaskFilter {
         val hit = TRADE_ACTION_MARKERS.firstOrNull { action.contains(it, ignoreCase = true) }
         if (hit != null) return "action 含 $hit"
         val text = "$title $desc"
+        if (EXEMPT_PHRASES.any { text.contains(it) }) return ""
         val phrase = PRECISE_TRADE_PHRASES.firstOrNull { text.contains(it) }
         if (phrase != null) return "标题/描述含「$phrase」"
         return ""

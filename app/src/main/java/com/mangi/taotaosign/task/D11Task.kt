@@ -356,7 +356,7 @@ class D11Task(private val singleTitle: String? = null, private val bound: D11Bou
                     logD11Warn("活动项[$title] 上次结算待核实，停止重复提交")
                     continue
                 }
-                if (pendingJournal.resolveConfirmed(pendingAccount, "d11", sceneId, did)) {
+                if (pendingJournal.resolveForActiveRun(pendingAccount, "d11", sceneId, did)) {
                     logD11("活动项[$title] 服务端确认已完成，已解除待核实状态")
                 } else {
                     logD11("活动项[$title] 服务端确认已完成（标记暂未解除，按完成处理）")
