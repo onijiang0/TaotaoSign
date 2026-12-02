@@ -15,6 +15,7 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -439,7 +440,7 @@ fun LogViewerScreen(
                 }
             } else {
                 Column(modifier = Modifier.fillMaxSize()) {
-                    if (uiState.isUnifiedLog) {
+                    if (state.isUnifiedLog) {
                         LazyRow(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -448,7 +449,7 @@ fun LogViewerScreen(
                         ) {
                             items(LogCategoryFilter.entries) { filter ->
                                 FilterChip(
-                                    selected = uiState.categoryFilter == filter,
+                                    selected = state.categoryFilter == filter,
                                     onClick = { viewModel.selectCategory(filter) },
                                     label = { Text(filter.label) }
                                 )
@@ -473,6 +474,7 @@ fun LogViewerScreen(
                                 textColor = MaterialTheme.colorScheme.onBackground
                             )
                         }
+                    }
                     }
                 }
                 DraggableScrollbar(listState = listState, totalItems = state.totalCount, modifier = Modifier.align(Alignment.CenterEnd))
@@ -503,7 +505,6 @@ fun LogViewerScreen(
                         ) {
                             Icon(Icons.Default.KeyboardArrowDown, "Bottom")
                         }
-                    }
                     }
                 }
             }
@@ -542,7 +543,7 @@ fun LogViewerScreen(
             viewModel.clearLogFile(context)
         },
         title = "⚠️ 警告",
-        text = if (uiState.isUnifiedLog) "确认清空全部日志及各分类日志？备份目录会保留。" else "确认清空当前日志文件？此操作无法撤销。",
+        text = if (state.isUnifiedLog) "确认清空全部日志及各分类日志？备份目录会保留。" else "确认清空当前日志文件？此操作无法撤销。",
         icon = Icons.Default.CleaningServices,
         iconTint = MaterialTheme.colorScheme.error,
         confirmText = "确认清空",
