@@ -37,7 +37,6 @@ class CoinTask : ModelTask() {
         val coinAward = BooleanModelField("coin_award", "自动领奖", true)
         val coinQuery = BooleanModelField("coin_query", "任务列表查询与执行", true)
         val coinBonus = BooleanModelField("coin_bonus", "今日累计奖励", true)
-        val coinFixup = BooleanModelField("coin_fixup", "任务补齐", false)
         val browseMaster = BooleanModelField("browse_master", "浏览任务总开关", true)
 
         val browseSystemBrowse = BooleanModelField("browse_system_task_browse", "逛店铺/逛频道类", true)
@@ -75,7 +74,6 @@ class CoinTask : ModelTask() {
         f.addField(coinAward)
         f.addField(coinQuery)
         f.addField(coinBonus)
-        f.addField(coinFixup)
         f.addField(browseMaster)
         f.addField(browseSystemBrowse)
         f.addField(browseTaskBrowse)
