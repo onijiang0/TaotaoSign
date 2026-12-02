@@ -7,11 +7,18 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CI: "true"
+    defaults:
+      run:
+        shell: bash
 
     steps:
       - name: Checkout
@@ -25,28 +32,18 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
-
-      - name: Install SDK packages
-        run: |
-          sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "platform-tools"
-          yes | sdkmanager --licenses || true
+        with:
+          # Override the action's obsolete default package "tools".
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+          log-accepted-android-sdk-licenses: false
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
       - name: Build debug APK
-        env:
-          CI: "true"
         run: |
           chmod +x gradlew
-          ./gradlew :app:assembleDebug --stacktrace
-
-      - name: Locate APK
-        id: locate
-        run: |
-          APK=$(find app/build/outputs/apk -name "*.apk" | head -1)
-          echo "path=$APK" >> "$GITHUB_OUTPUT"
-          echo "name=$(basename "$APK")" >> "$GITHUB_OUTPUT"
+          ./gradlew :app:assembleDebug --no-daemon --console=plain --stacktrace 2>&1 | tee build.log
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -54,6 +51,7 @@ jobs:
           name: TaotaoSign-debug
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+          retention-days: 14
 
       - name: Upload build reports on failure
         if: failure()
@@ -61,5 +59,8 @@ jobs:
         with:
           name: build-reports
           path: |
+            build.log
+            build/reports/
             app/build/reports/
           if-no-files-found: ignore
+          retention-days: 7

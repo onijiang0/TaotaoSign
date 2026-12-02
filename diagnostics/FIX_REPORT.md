@@ -1,7 +1,7 @@
 # TaotaoSign 修复记录 2026-12-02
 
 基线：TaotaoSign-main 源码快照，版本 0.9.9 (3850)，运行版 3860。
-设备：Android 17，arm64（淘宝 10.68.0）。
+设备：Android 17，arm64（宿主应用 10.68.0）。
 
 ---
 
@@ -79,7 +79,7 @@ record.log 中模块自己发起的 mtop 调用全部返回：
 | 网络故障 | 排除 | ping 223.5.5.5 0 丢包 26ms；curl https://mtop.taobao.com/ http=302 connect=0.038s |
 | unit 路由错误 | 排除 | MtopUnitConfig.xml 167 条映射中 pentaprism/coingame 无专属 unit（UNIT_CENTER 134 / UNIT_TRADE 32 / UNIT_GUIDE 1） |
 | session 过期 | 排除 | mtop_e_t 未到期，日志 sessionInvalid=false |
-| 实例状态脏 | 排除 | 冷启动重启淘宝后现象完全一致 |
+| 实例状态脏 | 排除 | 冷启动重启宿主应用后现象完全一致 |
 
 ### 剩余假设
 
