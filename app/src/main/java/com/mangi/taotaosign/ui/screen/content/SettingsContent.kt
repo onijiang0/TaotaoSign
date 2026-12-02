@@ -70,7 +70,20 @@ fun SettingsContent(
                 }
             }
 
-            if (userList.isNotEmpty()) {
+            if (userList.size == 1) {
+                val onlyUser = userList.first()
+                val maskedName = (onlyUser.showName ?: onlyUser.userId ?: "").replace(Regex("\\d{8,}")) {
+                    it.value.take(3) + "****" + it.value.takeLast(4)
+                }
+                item {
+                    SettingsItem(
+                        title = "任务与调度设置",
+                        subtitle = if (maskedName.isNotBlank()) "当前账号：$maskedName" else "配置任务开关与调度策略",
+                        icon = Icons.Rounded.Tune,
+                        onClick = { onNavigateToSettings(onlyUser) }
+                    )
+                }
+            } else if (userList.size > 1) {
                 items(userList) { user ->
                     UserItemCard(user = user, onClick = { onNavigateToSettings(user) })
                 }
