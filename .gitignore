@@ -1,0 +1,45 @@
+# Android and Gradle build output
+.gradle/
+.kotlin/
+**/build/
+**/.cxx/
+**/.externalNativeBuild/
+bin/
+gen/
+out/
+release/
+*.apk
+*.ap_
+*.dex
+*.class
+
+# Local SDK, IDE and machine settings
+local.properties
+.idea/
+.vscode/
+*.iml
+.navigation/
+captures/
+.DS_Store
+Thumbs.db
+
+# Signing material and local credentials
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+.env
+.env.*
+google-services.json
+
+# Runtime, capture and scratch data
+*.log
+*.har
+*.db
+*.db-shm
+*.db-wal
+*.pyc
+__pycache__/
+.venv/

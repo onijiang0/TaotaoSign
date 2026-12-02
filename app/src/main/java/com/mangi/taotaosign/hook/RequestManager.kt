@@ -1,0 +1,232 @@
+package com.mangi.taotaosign.hook
+
+import android.Manifest
+import androidx.annotation.RequiresPermission
+import com.mangi.taotaosign.entity.RpcEntity
+import com.mangi.taotaosign.hook.rpc.bridge.RpcBridge
+import com.mangi.taotaosign.model.BaseModel
+import com.mangi.taotaosign.util.CoroutineUtils
+import com.mangi.taotaosign.util.Log
+import com.mangi.taotaosign.util.NetworkUtils
+import com.mangi.taotaosign.util.Notify
+import com.mangi.taotaosign.util.TimeUtil
+import com.mangi.taotaosign.task.CoroutineTaskRunner
+import kotlinx.coroutines.CancellationException
+
+/**
+ * RPC / Mtop 请求管理器 (带熔断与自愈机制)
+ */
+object RequestManager {
+
+    private const val TAG = "RequestManager"
+
+    // 连续失败计数器
+    private val circuit = RequestFailureCircuit()
+
+    @JvmStatic
+    fun isCircuitOpen(): Boolean = !circuit.allow()
+
+    fun resetOffline() {
+        ApplicationHook.offline = false
+        circuit.reset()
+    }
+
+    /**
+     * 核心执行函数 (内联优化)
+     * 流程：离线检查 -> 获取 Bridge -> 执行请求 -> 结果校验 -> 错误计数/重置
+     */
+    private inline fun executeRpc(methodLog: String?, block: (RpcBridge) -> String?): String {
+        if (isCircuitOpen()) return ""
+        // 1. 【前置检查】offline 表示上游要求暂停写请求，这里拦截一次并计一次失败，
+        //    但不再无条件重置——否则熔断状态会被任何一次请求立刻抹掉，等于熔断不存在。
+        if (ApplicationHook.offline) {
+            Log.debug(TAG, "offline 状态，拦截请求: $methodLog")
+            handleFailure(methodLog ?: "offline", "offline 状态拦截")
+            return ""
+        }
+
+        // 2. 获取 Bridge (包含网络检查)
+        val bridge = getRpcBridge()
+        if (bridge == null) {
+            handleFailure("Network/Bridge Unavailable", "网络或Bridge不可用")
+            return ""
+        }
+
+        if (isCircuitOpen()) return ""
+
+        // 3. 执行请求
+        val result = try {
+            block(bridge)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            Log.printStackTrace(TAG, "RPC 执行异常: $methodLog", e)
+            null
+        }
+
+        // 4. 结果校验与状态维护
+        //    mtop 失败时仍会返回非空 body（ret 里是 FAIL_*），旧逻辑只看"是否为空"，
+        //    导致失败被当成成功 → errorCount 永远归零 → 熔断实际失效。
+        if (result.isNullOrBlank() || isMtopFailure(result)) {
+            handleFailure(methodLog ?: "Unknown", if (result.isNullOrBlank() || result.trim() == "null") "返回数据为空" else "ret=FAIL")
+            return result ?: ""
+        }
+        circuit.success()
+        return result
+    }
+
+    /** mtop 网关返回 ret=["FAIL_..."] 时判定为失败（业务层错误码由调用方自行解析） */
+    private fun isMtopFailure(body: String): Boolean {
+        if (body.isBlank() || body.trim() == "null") return true
+        val retIdx = body.indexOf("\"ret\"")
+        if (retIdx < 0) return false
+        val seg = body.substring(retIdx, minOf(body.length, retIdx + 120))
+        return seg.contains("\"FAIL") || seg.contains("FAIL_SYS") || seg.contains("FAIL_BIZ")
+    }
+
+
+    /**
+     * 处理失败逻辑：计数、报警、熔断
+     */
+    private fun handleFailure(method: String, reason: String) {
+        val maxCount = (BaseModel.setMaxErrorCount.value ?: 8).coerceAtLeast(1)
+        val currentCount = circuit.failure(maxCount)
+
+        Log.debug(TAG, "Mtop 响应异常 ($currentCount/$maxCount) | Method: $method | Reason: $reason")
+
+        // 触发兜底阈值
+        if (currentCount == maxCount) {
+            CoroutineTaskRunner.cooldownUntil = maxOf(CoroutineTaskRunner.cooldownUntil, System.currentTimeMillis() + 5 * 60_000L)
+            Log.record(TAG, "🔴 连续失败次数达到阈值[$maxCount]；停止本轮后续请求并冷却 5 分钟")
+            if (BaseModel.errNotify.value) {
+                val msg = "${TimeUtil.getTimeStr()} | 请求连续失败已达阈值[$maxCount]"
+                Notify.sendNewNotification(msg, "桃桃签请求连续失败")
+            }
+        }
+    }
+
+    /**
+     * 获取 RpcBridge 实例
+     */
+    private fun getRpcBridge(): RpcBridge? {
+        var bridge = ApplicationHook.rpcBridge
+        if (bridge == null) {
+            CoroutineUtils.sleepCompat(1000)
+            bridge = ApplicationHook.rpcBridge
+        }
+        return bridge
+    }
+
+    // ================== 公开 API ==================
+
+    @JvmStatic
+    fun requestString(
+        method: String,
+        data: String,
+        version: String = "1.0",
+        needEcode: Boolean = false,
+        tryCount: Int = 1,
+        retryInterval: Int = 1500
+    ): String {
+        val entity = RpcEntity(
+            requestMethod = method,
+            requestData = data,
+            version = version,
+            needEcode = needEcode
+        )
+        return executeRpc(method) { bridge ->
+            bridge.requestString(entity, tryCount, retryInterval)
+        }
+    }
+
+    @JvmStatic
+    fun requestString(rpcEntity: RpcEntity): String {
+        return executeRpc(rpcEntity.requestMethod) { bridge ->
+            bridge.requestString(rpcEntity, 2, 1000)
+        }
+    }
+
+    @JvmStatic
+    fun requestString(rpcEntity: RpcEntity, tryCount: Int, retryInterval: Int): String {
+        return executeRpc(rpcEntity.requestMethod) { bridge ->
+            bridge.requestString(rpcEntity, tryCount, retryInterval)
+        }
+    }
+
+    @JvmStatic
+    fun requestString(method: String?, data: String?): String {
+        if (method == null) return ""
+        val entity = RpcEntity(requestMethod = method, requestData = data ?: "{}")
+        return executeRpc(method) { bridge ->
+            bridge.requestString(entity, 2, 1000)
+        }
+    }
+
+    @JvmStatic
+    fun requestString(method: String?, data: String?, relation: String?): String {
+        if (method == null) return ""
+        val entity = RpcEntity(requestMethod = method, requestData = data ?: "{}", requestRelation = relation)
+        return executeRpc(method) { bridge ->
+            bridge.requestString(entity, 2, 1000)
+        }
+    }
+
+    @JvmStatic
+    fun requestString(
+        method: String?,
+        data: String?,
+        appName: String?,
+        methodName: String?,
+        facadeName: String?
+    ): String {
+        if (method == null) return ""
+        val entity = RpcEntity(requestMethod = method, requestData = data ?: "{}", appName = appName, methodName = methodName, facadeName = facadeName)
+        return executeRpc(method) { bridge ->
+            bridge.requestString(entity, 2, 1000)
+        }
+    }
+
+    @JvmStatic
+    fun requestString(method: String?, data: String?, tryCount: Int, retryInterval: Int): String {
+        if (method == null) return ""
+        val entity = RpcEntity(requestMethod = method, requestData = data ?: "{}")
+        return executeRpc(method) { bridge ->
+            bridge.requestString(entity, tryCount, retryInterval)
+        }
+    }
+
+    @JvmStatic
+    fun requestString(
+        method: String?,
+        data: String?,
+        relation: String?,
+        tryCount: Int,
+        retryInterval: Int
+    ): String {
+        if (method == null) return ""
+        val entity = RpcEntity(requestMethod = method, requestData = data ?: "{}", requestRelation = relation)
+        return executeRpc(method) { bridge ->
+            bridge.requestString(entity, tryCount, retryInterval)
+        }
+    }
+
+    @JvmStatic
+    fun requestObject(rpcEntity: RpcEntity?, tryCount: Int, retryInterval: Int) {
+        if (rpcEntity == null || isCircuitOpen()) return
+        val bridge = getRpcBridge() ?: run {
+            handleFailure("Network/Bridge Unavailable", "网络或Bridge不可用")
+            return
+        }
+        if (isCircuitOpen()) return
+        try {
+            val response = bridge.requestObject(rpcEntity, tryCount, retryInterval)?.responseString
+            if (response.isNullOrBlank() || isMtopFailure(response)) handleFailure(rpcEntity.requestMethod ?: "Unknown", "返回数据为空或失败")
+            else circuit.success()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            Log.printStackTrace(TAG, "requestObject 异常: ${rpcEntity.methodName}", e)
+            handleFailure(rpcEntity.requestMethod ?: "Unknown", "请求异常")
+        }
+    }
+}
