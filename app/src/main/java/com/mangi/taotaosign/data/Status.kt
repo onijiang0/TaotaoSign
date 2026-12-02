@@ -55,6 +55,10 @@ class Status {
             }
         }
 
+        @Synchronized fun readFlagToday(flag: String): Boolean? = synchronized(UserMap) {
+            try { store.readFlag(account(), flag) } catch (_: Exception) { null }
+        }
+
         @Synchronized @JvmStatic fun setFlagToday(flag: String) = synchronized(UserMap) {
             store.setFlag(account(), flag)
         }

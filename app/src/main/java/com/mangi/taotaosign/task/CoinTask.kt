@@ -1032,6 +1032,19 @@ class CoinTask : ModelTask() {
                         continue
                     }
 
+                    // 历史日标记也用于自动发放和当日拒领，只用于防重，不能证明已入账。
+                    when (Status.readFlagToday(bkey)) {
+                        true -> {
+                            logCoin("累计奖励第 $awardIdx 档 ($configuredReward)：该账号今日已有处理记录，跳过重复领取")
+                            continue
+                        }
+                        null -> {
+                            logCoinFailure("累计奖励第 $awardIdx 档：无法读取该账号的今日处理记录，未发送领奖请求")
+                            continue
+                        }
+                        false -> Unit
+                    }
+
                     // 2. 按服务端完成记录及状态判断；按钮文案是静态模板，不代表已解锁。
                     val progStatus = sub.optJSONObject("progress")?.optString("status", "") ?: ""
                     val completedCount = sub.optJSONArray("proceeds")?.length() ?: 0
@@ -1075,7 +1088,7 @@ class CoinTask : ModelTask() {
                     val aData = try { JSONObject(ares).optJSONObject("data") } catch (_: Throwable) { null }
                     val aEc = aData?.optString("errorCode", "") ?: ""
                     val aRepeat = aEc.contains("repeat") || ares.contains("AWARD_REPEAT") || ares.contains("all awards have been sent")
-                    val isRealSuccess = (aEc.equals("success", ignoreCase = true) || ares.contains("\"errorCode\":\"success\"")) && !aRepeat
+                    val isRealSuccess = aEc.equals("success", ignoreCase = true) && !aRepeat
 
                     when {
                         aRepeat -> {
@@ -1085,6 +1098,7 @@ class CoinTask : ModelTask() {
                         }
                         isRealSuccess -> {
                             Status.setFlagToday(bkey)
+                            journal.resolveForActiveRun(account, "coin-award", awardScene, awardKey)
                             logCoin("✅ 淘金币今日累计奖励第 $awardIdx 档领取请求成功，$ACTUAL_CREDIT_NOTICE")
                         }
                         ares.contains("only_auto_award_allowed") -> {

@@ -77,12 +77,14 @@ internal class AccountStatusStore(private val root: File, private val state: Sta
         }
     }
 
-    @Synchronized fun hasFlag(account: String, flag: String): Boolean = try { transaction(account) {
-        if (account in failedAccounts) return@transaction true
+    fun hasFlag(account: String, flag: String): Boolean = readFlag(account, flag) ?: true
+
+    @Synchronized fun readFlag(account: String, flag: String): Boolean? = try { transaction(account) {
+        if (account in failedAccounts) return@transaction null
         owner = null
         ensureLoaded(account)
         flag in state.flagList
-    } } catch (_: Exception) { true }
+    } } catch (_: Exception) { null }
 
     @Synchronized fun setFlag(account: String, flag: String) {
         try {
