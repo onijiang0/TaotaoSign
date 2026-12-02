@@ -30,7 +30,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mangi.taotaosign.TaotaoSignApplication.Companion.PREFERENCES_KEY
-import com.mangi.taotaosign.entity.UserEntity
 import com.mangi.taotaosign.ui.MainActivity
 import com.mangi.taotaosign.ui.navigation.BottomNavItem
 import com.mangi.taotaosign.ui.screen.content.HomeContent
@@ -47,8 +46,6 @@ fun MainScreen(
     moduleStatus: MainViewModel.ModuleStatus,
     viewModel: MainViewModel,
     isDynamicColor: Boolean, // 传给 MainScreen
-    userList: List<UserEntity>, // 🔥 确保 userList 被传入 MainScreen
-    onNavigateToSettings: (UserEntity) -> Unit, // 🔥 新增回调：跳转设置
     onEvent: (MainActivity.MainUiEvent) -> Unit,
 ) {
     val context = LocalContext.current
@@ -174,10 +171,8 @@ fun MainScreen(
                 )
 
                 BottomNavItem.Settings -> SettingsContent(
-                    userList = userList,
                     isDynamicColor = isDynamicColor, // 传给 MainScreen
                     onToggleDynamicColor = ThemeManager::setDynamicColor, // 传入回调
-                    onNavigateToSettings = onNavigateToSettings,
                     onEvent = onEvent
                 )
             }

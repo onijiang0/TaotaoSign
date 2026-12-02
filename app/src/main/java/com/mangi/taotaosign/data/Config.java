@@ -209,7 +209,7 @@ public class Config {
         boolean success;
         try {
             success = Files.setDefaultConfigV2File(json);
-            String mirrorUid = !StringUtil.isEmpty(userId) ? userId : UserMap.getCurrentUserId();
+            String mirrorUid = userId;
             if (!StringUtil.isEmpty(mirrorUid) && !"default_tb_user".equals(mirrorUid)) {
                 Files.setConfigV2File(mirrorUid, json);
             }
@@ -231,6 +231,31 @@ public class Config {
             return false;
         }
         return true;
+    }
+
+    public static synchronized boolean resetGlobalSettings() {
+        try {
+            Map<String, ModelConfig> models = Model.getModelConfigMap();
+            if (models.isEmpty()) return false;
+            ObjectMapper mapper = JsonUtil.copyMapper();
+            ObjectNode root = mapper.createObjectNode();
+            ObjectNode groups = root.putObject("modelFieldsMap");
+            for (ModelConfig model : models.values()) {
+                ObjectNode fields = groups.putObject(model.getCode());
+                for (ModelField<?> field : model.getFields().values()) {
+                    fields.putObject(field.getCode()).set("value", mapper.valueToTree(field.defaultValue));
+                }
+            }
+            GlobalSettingsFile.replace(Files.CONFIG_DIR.toPath(), mapper.writeValueAsBytes(root));
+            for (ModelConfig model : models.values()) {
+                for (ModelField<?> field : model.getFields().values()) field.reset();
+            }
+            INSTANCE.setModelFieldsMap(null);
+            return true;
+        } catch (Exception e) {
+            Log.printStackTrace(TAG, "重置全局设置失败", e);
+            return false;
+        }
     }
 
     public static boolean isLoaded() {

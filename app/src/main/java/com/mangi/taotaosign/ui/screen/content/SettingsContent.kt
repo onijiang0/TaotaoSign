@@ -10,12 +10,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.outlined.Warning
-import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.MaterialTheme
@@ -27,21 +25,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.mangi.taotaosign.entity.UserEntity
 import com.mangi.taotaosign.ui.MainActivity
 import com.mangi.taotaosign.ui.compose.CommonAlertDialog
 import com.mangi.taotaosign.ui.screen.components.SettingsItem
-import com.mangi.taotaosign.ui.screen.components.UserItemCard
 
 @Composable
 fun SettingsContent(
-    userList: List<UserEntity>,
     isDynamicColor: Boolean,
     onToggleDynamicColor: (Boolean) -> Unit,
-    onNavigateToSettings: (UserEntity) -> Unit,
     onEvent: (MainActivity.MainUiEvent) -> Unit
 ) {
-    var showClearConfigDialog by remember { mutableStateOf(false) }
     var showClearLogsDialog by remember { mutableStateOf(false) }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -60,23 +53,11 @@ fun SettingsContent(
             }
 
             item {
-                val primaryUser = userList.firstOrNull()
-                val subtitle = if (userList.isEmpty()) {
-                    "全局配置 · 首次识别淘宝账号后自动生效"
-                } else {
-                    "全局共用一套开关 · 签到与防重状态按账号隔离"
-                }
                 SettingsItem(
                     title = "任务与调度设置",
-                    subtitle = subtitle,
+                    subtitle = "所有账号共用任务开关，签到和领奖记录按账号保存",
                     icon = Icons.Rounded.Tune,
-                    onClick = {
-                        if (primaryUser != null) {
-                            onNavigateToSettings(primaryUser)
-                        } else {
-                            onEvent(MainActivity.MainUiEvent.OpenDefaultSettings)
-                        }
-                    }
+                    onClick = { onEvent(MainActivity.MainUiEvent.OpenGlobalSettings) }
                 )
             }
 
@@ -130,16 +111,6 @@ fun SettingsContent(
                 }
             }
 
-            item {
-                SettingsItem(
-                    title = "清除所有配置",
-                    subtitle = "重置所有模块数据",
-                    icon = Icons.Rounded.DeleteForever,
-                    isDanger = true,
-                    onClick = { showClearConfigDialog = true }
-                )
-            }
-
             // 4. 关于与联系方式 (已移除旧版 Github/TG/QQ群，留空预留联系方式)
             item {
                 Spacer(Modifier.height(8.dp))
@@ -171,23 +142,6 @@ fun SettingsContent(
                 icon = Icons.Outlined.Warning,
                 iconTint = MaterialTheme.colorScheme.error,
                 confirmText = "确认清空",
-                confirmButtonColor = MaterialTheme.colorScheme.error
-            )
-        }
-
-        if (showClearConfigDialog) {
-            CommonAlertDialog(
-                showDialog = true,
-                onDismissRequest = { showClearConfigDialog = false },
-                onConfirm = {
-                    showClearConfigDialog = false
-                    onEvent(MainActivity.MainUiEvent.ClearConfig)
-                },
-                title = "⚠️ 警告",
-                text = "🤔❗ 确认清除所有模块配置？\n此操作无法撤销❗❗❗",
-                icon = Icons.Outlined.Warning,
-                iconTint = MaterialTheme.colorScheme.error,
-                confirmText = "确认清除",
                 confirmButtonColor = MaterialTheme.colorScheme.error
             )
         }

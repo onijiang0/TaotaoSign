@@ -25,7 +25,6 @@ import androidx.lifecycle.lifecycleScope
 import com.mangi.taotaosign.TaotaoSignApplication.Companion.PREFERENCES_KEY
 import com.mangi.taotaosign.TaotaoSignApplication.Companion.hasPermissions
 import com.mangi.taotaosign.ui.extension.openUrl
-import com.mangi.taotaosign.ui.extension.performNavigationToSettings
 import com.mangi.taotaosign.ui.screen.MainScreen
 import com.mangi.taotaosign.ui.theme.AppTheme
 import com.mangi.taotaosign.ui.theme.ThemeManager
@@ -103,12 +102,6 @@ class MainActivity : ComponentActivity() {
                     moduleStatus = moduleStatus,
                     viewModel = viewModel,
                     isDynamicColor = isDynamicColor, // 传给 MainScreen
-                    // 传入回调
-                    userList = userList, // 传入列表
-                    // 🔥 处理跳转逻辑
-                    onNavigateToSettings = { selectedUser ->
-                        performNavigationToSettings(selectedUser)
-                    },
                     onEvent = { event -> handleEvent(event) }
                 )
             }
@@ -131,8 +124,7 @@ class MainActivity : ComponentActivity() {
         data class ToggleIconHidden(val isHidden: Boolean) : MainUiEvent()
         data object OpenCaptureLog : MainUiEvent()
         data object OpenExtend : MainUiEvent()
-        data object ClearConfig : MainUiEvent()
-        data object OpenDefaultSettings : MainUiEvent()
+        data object OpenGlobalSettings : MainUiEvent()
         data object ManualTrigger : MainUiEvent()
         data object ClearLogs : MainUiEvent()
         data object ExportLogs : MainUiEvent()
@@ -165,13 +157,7 @@ class MainActivity : ComponentActivity() {
 
             MainUiEvent.OpenCaptureLog -> openLogFile(Files.getCaptureLogFile(), "SPY抓包日志")
             MainUiEvent.OpenExtend -> startActivity(Intent(this, ExtendActivity::class.java))
-            MainUiEvent.OpenDefaultSettings -> {
-                val intent = Intent(this, SettingActivity::class.java).apply {
-                    putExtra("userId", "")
-                    putExtra("userName", "初始任务配置")
-                }
-                startActivity(intent)
-            }
+            MainUiEvent.OpenGlobalSettings -> startActivity(Intent(this, SettingActivity::class.java))
             MainUiEvent.ManualTrigger -> {
                 try {
                     // 发送一条有明确目标的有序广播，避免兼容广播重复触发全流程。
@@ -268,14 +254,6 @@ class MainActivity : ComponentActivity() {
                     ToastUtil.showToast(this, "✨ 调试缓存已清空")
                 } catch (e: Exception) {
                     ToastUtil.showToast(this, "清空缓存失败: ${e.message}")
-                }
-            }
-            MainUiEvent.ClearConfig -> {
-                if (Files.delFile(Files.CONFIG_DIR)) {
-                    ToastUtil.showToast(this, "🙂 清空配置成功")
-                    viewModel.refreshUserConfigs()
-                } else {
-                    ToastUtil.showToast(this, "😭 清空配置失败")
                 }
             }
             MainUiEvent.OpenManualTask -> {

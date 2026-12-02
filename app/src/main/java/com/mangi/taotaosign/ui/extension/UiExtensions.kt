@@ -2,13 +2,8 @@ package com.mangi.taotaosign.ui.extension
 
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.widget.Toast
 import androidx.core.net.toUri
-import com.mangi.taotaosign.entity.UserEntity
-import com.mangi.taotaosign.ui.SettingActivity
-import com.mangi.taotaosign.util.Log
-import com.mangi.taotaosign.util.ToastUtil
 
 /**
  * 扩展函数：打开浏览器
@@ -42,18 +37,3 @@ fun joinQQGroup(context: Context) {
         }
     }
 }
-
-
-fun Context.performNavigationToSettings(user: UserEntity) {
-    Log.record("载入用户配置 ${user.showName}")
-    try {
-        val intent = Intent(this, SettingActivity::class.java).apply {
-            putExtra("userId", user.userId)
-            putExtra("userName", user.showName)
-        }
-        startActivity(intent)
-    } catch (e: Exception) {
-        ToastUtil.showToast(this, "无法启动设置页面: ${e.message}")
-    }
-}
-

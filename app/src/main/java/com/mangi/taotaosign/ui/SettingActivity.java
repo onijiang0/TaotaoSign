@@ -1,7 +1,6 @@
 package com.mangi.taotaosign.ui;
 
 import android.app.AlertDialog;
-import android.content.ClipData;
 import android.content.Intent;
 import android.os.Bundle;
 import android.view.Menu;
@@ -15,7 +14,6 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import androidx.viewpager2.widget.ViewPager2;
 
-import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -31,20 +29,16 @@ import com.mangi.taotaosign.task.ModelTask;
 import com.mangi.taotaosign.ui.adapter.ContentPagerAdapter;
 import com.mangi.taotaosign.ui.widget.ListDialog;
 import com.mangi.taotaosign.ui.adapter.TabAdapter;
-import com.mangi.taotaosign.util.Files;
 import com.mangi.taotaosign.util.LanguageUtil;
 import com.mangi.taotaosign.util.Log;
-import com.mangi.taotaosign.util.maps.UserMap;
 import com.mangi.taotaosign.util.PortUtil;
-import com.mangi.taotaosign.util.StringUtil;
 import com.mangi.taotaosign.util.ToastUtil;
 
 public class SettingActivity extends BaseActivity {
     private static final String TAG = SettingActivity.class.getSimpleName();
     private ActivityResultLauncher<Intent> exportLauncher;
     private ActivityResultLauncher<Intent> importLauncher;
-    private String userId; // 用户 ID
-    private String userName; // 用户名
+    private boolean resetCompleted;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -52,20 +46,8 @@ public class SettingActivity extends BaseActivity {
         if (SettingsThemePolicy.useDynamic(ThemeManager.INSTANCE.isDynamicColor().getValue(), android.os.Build.VERSION.SDK_INT)) {
             DynamicColors.applyToActivityIfAvailable(this);
         }
-        // 初始化用户信息
-        this.userId = null;
-        this.userName = null;
-        Intent intent = getIntent();
-        if (intent != null) {
-            this.userId = intent.getStringExtra("userId");
-            this.userName = intent.getStringExtra("userName");
-        }
-
-        // 初始化各种配置数据
         Model.initAllModel();
-        UserMap.setCurrentUserId(this.userId);
-        UserMap.loadSelf(this.userId);
-        Config.load(this.userId);
+        Config.load(null);
         // 设置语言和布局
         LanguageUtil.setLocale(this);
         setContentView(R.layout.activity_settings);
@@ -82,7 +64,7 @@ public class SettingActivity extends BaseActivity {
                 new ActivityResultContracts.StartActivityForResult(),
                 result -> {
                     if (result.getResultCode() == RESULT_OK && result.getData() != null) {
-                        PortUtil.handleExport(this, result.getData().getData(), userId);
+                        PortUtil.handleExport(this, result.getData().getData(), null);
                     }
                 }
         );
@@ -91,7 +73,7 @@ public class SettingActivity extends BaseActivity {
                 new ActivityResultContracts.StartActivityForResult(),
                 result -> {
                     if (result.getResultCode() == RESULT_OK && result.getData() != null) {
-                        PortUtil.handleImport(this, result.getData().getData(), userId);
+                        PortUtil.handleImport(this, result.getData().getData(), null);
                     }
                 }
         );
@@ -136,9 +118,8 @@ public class SettingActivity extends BaseActivity {
         // 创建菜单选项
         menu.add(0, 1, 1, "导出配置");
         menu.add(0, 2, 2, "导入配置");
-        menu.add(0, 3, 3, "删除配置");
+        menu.add(0, 3, 3, "重置全局设置");
         menu.add(0, 6, 4, "保存");
-        menu.add(0, 7, 5, "复制ID");
         return super.onCreateOptionsMenu(menu);
     }
 
@@ -150,7 +131,7 @@ public class SettingActivity extends BaseActivity {
                 Intent exportIntent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
                 exportIntent.addCategory(Intent.CATEGORY_OPENABLE);
                 exportIntent.setType("*/*");
-                exportIntent.putExtra(Intent.EXTRA_TITLE, "[" + this.userName + "]-config_v2.json");
+                exportIntent.putExtra(Intent.EXTRA_TITLE, "config_v2.json");
                 exportLauncher.launch(exportIntent);
                 break;
             case 2: // 导入配置
@@ -160,51 +141,40 @@ public class SettingActivity extends BaseActivity {
                 importIntent.putExtra(Intent.EXTRA_TITLE, "config_v2.json");
                 importLauncher.launch(importIntent);
                 break;
-            case 3: // 删除配置
+            case 3:
                 new AlertDialog.Builder(this)
-                        .setTitle("警告")
-                        .setMessage("确认删除该配置？")
-                        .setPositiveButton(R.string.ok, (dialog, id) -> {
-                            File userConfigDirectoryFile;
-                            if (StringUtil.isEmpty(this.userId)) {
-                                userConfigDirectoryFile = Files.getDefaultConfigV2File();
+                        .setTitle("重置全局设置？")
+                        .setMessage("所有账号共用的任务和调度设置将恢复默认值。账号运行记录会保留。")
+                        .setNegativeButton(R.string.cancel, null)
+                        .setPositiveButton("重置", (dialog, id) -> {
+                            if (Config.resetGlobalSettings()) {
+                                resetCompleted = true;
+                                notifyHost();
+                                ToastUtil.INSTANCE.makeText(this, "全局设置已重置", Toast.LENGTH_SHORT).show();
+                                finish();
                             } else {
-                                userConfigDirectoryFile = Files.getUserConfigDir(this.userId);
+                                ToastUtil.INSTANCE.makeText(this, "全局设置重置失败", Toast.LENGTH_SHORT).show();
                             }
-                            if (Files.delFile(userConfigDirectoryFile)) {
-                                ToastUtil.INSTANCE.makeText(this, "配置删除成功", Toast.LENGTH_SHORT).show();
-                            } else {
-                                ToastUtil.INSTANCE.makeText(this, "配置删除失败", Toast.LENGTH_SHORT).show();
-                            }
-                            finish();
-                        })
-                        .setNegativeButton(R.string.cancel, (dialog, id) -> dialog.dismiss())
-                        .create()
-                        .show();
-                break;
+                        }).show();
+                return true;
             case 6: // 保存
                 save();
                 break;
-            case 7: // 复制userId到剪切板
-                android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-                ClipData clipData = ClipData.newPlainText("userId", this.userId);
-                cm.setPrimaryClip(clipData);
-                ToastUtil.INSTANCE.showToastWithDelay(this, "复制成功！", 100);
-                break;
+
         }
         return super.onOptionsItemSelected(item);
+    }
+
+    private void notifyHost() {
+        sendBroadcast(new Intent("com.taobao.taobao.taotaosign.restart").setPackage("com.taobao.taobao"));
     }
 
     private void save() {
         try {
             // 保存前先回写当前控件值（Config.save 内部也会 collectFromModels）
-            if (Config.save(this.userId, true)) {
+            if (Config.save(null, true)) {
                 ToastUtil.INSTANCE.showToastWithDelay(this, "保存成功！", 100);
-                Intent intent = new Intent("com.taobao.taobao.taotaosign.restart");
-                if (!StringUtil.isEmpty(this.userId)) {
-                    intent.putExtra("userId", this.userId);
-                }
-                sendBroadcast(intent);
+                notifyHost();
             } else {
                 ToastUtil.INSTANCE.showToastWithDelay(this, "保存失败！", 100);
             }
@@ -222,9 +192,10 @@ public class SettingActivity extends BaseActivity {
     @Override
     protected void onPause() {
         super.onPause();
+        if (resetCompleted) return;
         try {
             // 静默保存：不弹提示、不发重启广播，避免切后台时打扰
-            Config.save(this.userId, true);
+            Config.save(null, true);
         } catch (Throwable th) {
             Log.printStackTrace(TAG, "onPause 自动保存失败", th);
         }
