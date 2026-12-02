@@ -2,6 +2,7 @@ package com.mangi.taotaosign.ui.extension
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.core.net.toUri
 
