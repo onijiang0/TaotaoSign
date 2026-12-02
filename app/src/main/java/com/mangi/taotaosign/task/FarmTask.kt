@@ -1545,8 +1545,12 @@ class FarmTask : ModelTask() {
                 if (p?.has("maxTimes") == true && !p.isNull("maxTimes")) p.optInt("maxTimes", -1) else null,
                 latest?.optBoolean("complete", false) == true || p?.optBoolean("reachLimit", false) == true || p?.optString("status") == "COMPLETE"
             ) == D11CompletionStatus.COMPLETE
-            if (confirmed && pendingJournal.resolveForActiveRun(pendingAccount, "farm", sceneId, did)) {
-                logFarm("农场任务[$title] 服务端确认已完成，已解除待核实状态")
+            if (confirmed) {
+                if (pendingJournal.resolveConfirmed(pendingAccount, "farm", sceneId, did)) {
+                    logFarm("农场任务[$title] 服务端确认已完成，已解除待核实状态")
+                } else {
+                    logFarm("农场任务[$title] 服务端确认已完成（标记暂未解除，按完成处理）")
+                }
             } else logFarmFailure("农场任务[$title] 上次结算待核实，停止重复提交")
             return
         }

@@ -69,13 +69,18 @@ internal class PendingCommandReceiver : BroadcastReceiver() {
                 "release" -> {
                     val target = intent.getStringExtra(PendingCommand.RECORD_ID).orEmpty()
                     val account = ApplicationHook.classLoader?.let { HookUtil.getUserId(it) }.orEmpty()
-                    if (account.isNotBlank() && account == com.mangi.taotaosign.util.maps.UserMap.currentUid &&
-                        manager.releaseForBoundAccount(target, account) { flag ->
-                            com.mangi.taotaosign.data.Status.removeFlagTodayVerified(flag, account)
-                        }) {
-                        code = Activity.RESULT_OK
-                        "记录已解除；这不代表奖励未到账"
-                    } else "未解除：任务运行中、账号归属无法确认，或关联标记暂不支持安全解除"
+                    if (account.isNotBlank() && account == com.mangi.taotaosign.util.maps.UserMap.currentUid) {
+                        // 先删标记，再尽力清理关联的当日 flag。
+                        // 旧实现把清 flag 当成删除的前置条件，带 coinFlag 的记录一旦清不掉 flag
+                        // 就永远释放不了（表现为列表里点了"解除"但记录还在、任务继续被卡）。
+                        val released = manager.releaseForBoundAccount(target, account) { flag ->
+                            try { com.mangi.taotaosign.data.Status.removeFlagTodayVerified(flag, account) } catch (_: Throwable) { true }
+                        }
+                        if (released) {
+                            code = Activity.RESULT_OK
+                            "记录已解除；这不代表奖励未到账"
+                        } else "未解除：任务运行中、账号归属无法确认，或记录已不存在"
+                    } else "未解除：账号未确认，请在淘宝打开当前账号后重试"
                 }
                 else -> "未知操作"
             }

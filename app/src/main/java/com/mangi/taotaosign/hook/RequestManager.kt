@@ -68,22 +68,18 @@ object RequestManager {
         //    mtop 失败时仍会返回非空 body（ret 里是 FAIL_*），旧逻辑只看"是否为空"，
         //    导致失败被当成成功 → errorCount 永远归零 → 熔断实际失效。
         if (result.isNullOrBlank() || isMtopFailure(result)) {
-            handleFailure(methodLog ?: "Unknown", if (result.isNullOrBlank() || result.trim() == "null") "返回数据为空" else "ret=FAIL")
+            val code = extractRetCode(result)
+            if (result.isNullOrBlank() || isNetworkRetCode(code)) {
+                // 请求没离开客户端（ANDROID_SYS_NETWORK_* / body 为空）：网络问题，不计业务失败
+                handleNetworkFailure(methodLog ?: "Unknown", "retCode=$code")
+            } else {
+                handleFailure(methodLog ?: "Unknown", "ret=FAIL")
+            }
             return result ?: ""
         }
         circuit.success()
         return result
     }
-
-    /** mtop 网关返回 ret=["FAIL_..."] 时判定为失败（业务层错误码由调用方自行解析） */
-    private fun isMtopFailure(body: String): Boolean {
-        if (body.isBlank() || body.trim() == "null") return true
-        val retIdx = body.indexOf("\"ret\"")
-        if (retIdx < 0) return false
-        val seg = body.substring(retIdx, minOf(body.length, retIdx + 120))
-        return seg.contains("\"FAIL") || seg.contains("FAIL_SYS") || seg.contains("FAIL_BIZ")
-    }
-
 
     /**
      * 处理失败逻辑：计数、报警、熔断
@@ -96,8 +92,8 @@ object RequestManager {
 
         // 触发兜底阈值
         if (currentCount == maxCount) {
-            CoroutineTaskRunner.cooldownUntil = maxOf(CoroutineTaskRunner.cooldownUntil, System.currentTimeMillis() + 5 * 60_000L)
-            Log.record(TAG, "🔴 连续失败次数达到阈值[$maxCount]；停止本轮后续请求并冷却 5 分钟")
+            CoroutineTaskRunner.cooldownUntil = maxOf(CoroutineTaskRunner.cooldownUntil, System.currentTimeMillis() + 60_000L)
+            Log.record(TAG, "🔴 连续失败次数达到阈值[$maxCount]；停止本轮后续请求并冷却 60 秒")
             if (BaseModel.errNotify.value) {
                 val msg = "${TimeUtil.getTimeStr()} | 请求连续失败已达阈值[$maxCount]"
                 Notify.sendNewNotification(msg, "桃桃签请求连续失败")
@@ -105,6 +101,35 @@ object RequestManager {
         }
     }
 
+    /**
+     * 网络层失败单独处理：不计入业务失败额度，避免一次网络抖动把整轮判失败。
+     * 只有连续大量网络失败（默认 3×阈值）才短暂熔断，给出可供排查的日志。
+     */
+    private fun handleNetworkFailure(method: String, detail: String) {
+        val maxCount = (BaseModel.setMaxErrorCount.value ?: 8).coerceAtLeast(1)
+        val currentCount = circuit.networkFailure(maxCount)
+        val limit = (maxCount * 3).coerceAtLeast(6)
+        Log.debug(TAG, "网络不可用 ($currentCount/$limit) | Method: $method | $detail（不计入业务失败）")
+        if (currentCount == limit) {
+            CoroutineTaskRunner.cooldownUntil = maxOf(CoroutineTaskRunner.cooldownUntil, System.currentTimeMillis() + 60_000L)
+            Log.record(TAG, "🔴 连续网络错误[$limit]次；本轮暂停请求并冷却 60 秒（检查设备网络）")
+        }
+    }
+
+    /** 从 mtop 响应正文里读 retCode，用于区分"网络没通"和"接口被拒"。 */
+    private fun extractRetCode(body: String?): String? {
+        if (body.isNullOrBlank()) return null
+        val idx = body.indexOf("\"retCode\"")
+        if (idx < 0) return null
+        val seg = body.substring(idx, minOf(body.length, idx + 120))
+        val m = Regex("\"retCode\"\\s*:\\s*\"([^\"]+)\"").find(seg) ?: return null
+        return m.groupValues.getOrNull(1)
+    }
+
+    private fun isNetworkRetCode(code: String?): Boolean {
+        if (code == null) return false
+        return code.contains("NETWORK") || code.contains("NO_NETWORK") || code.contains("TIMEOUT")
+    }
     /**
      * 获取 RpcBridge 实例
      */

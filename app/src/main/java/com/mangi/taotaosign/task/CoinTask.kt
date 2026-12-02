@@ -516,15 +516,21 @@ class CoinTask : ModelTask() {
                 put("sceneId", sceneId)
                 put("from", "page")
             }.toString(), version = "1.0", needEcode = true)
-            if (CoinProgressReview.classify(review, deliveryId, null) == CoinProgressReview.Result.COMPLETE &&
+            val verdict = CoinProgressReview.classify(review, deliveryId, null)
+            if (verdict == CoinProgressReview.Result.COMPLETE &&
                 pendingJournal.resolveForActiveRun(pendingAccount, "coin", sceneId, deliveryId)) {
                 logCoin("任务[$title] 服务端确认已完成，已解除待核实状态")
-            } else {
-                logCoinFailure("任务[$title] 上次结算待核实，停止重复提交")
+                // 确认已完成 = 本次结算确实入账过，按完成处理而不是"跳过"
+                return
             }
+            if (verdict == CoinProgressReview.Result.COMPLETE) {
+                // 服务端已确认完成，但当前运行上下文无法安全清除标记：按完成处理，避免重复提交
+                logCoin("任务[$title] 服务端确认已完成（标记暂未解除，按完成处理）")
+                return
+            }
+            logCoinFailure("任务[$title] 上次结算待核实，停止重复提交")
             return
         }
-
         // 动态解析 originQueryId
         val originQueryId = Regex("""[?&]originQueryId=([a-zA-Z0-9]+)""").find(action)?.groupValues?.get(1)
             ?: initialParams.optString("originQueryId", "").ifEmpty { t.optString("originQueryId", "") }

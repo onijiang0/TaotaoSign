@@ -351,12 +351,16 @@ class D11Task(private val singleTitle: String? = null, private val bound: D11Bou
                     if (prog?.has("maxTimes") == true && !prog.isNull("maxTimes")) prog.optInt("maxTimes", -1) else null,
                     item.optBoolean("complete", false) || prog?.optBoolean("reachLimit", false) == true || prog?.optString("status") == "COMPLETE"
                 ) == D11CompletionStatus.COMPLETE
-                if (!confirmedComplete || !pendingJournal.resolveForActiveRun(pendingAccount, "d11", sceneId, did)) {
+                if (!confirmedComplete) {
                     failures.record()
                     logD11Warn("活动项[$title] 上次结算待核实，停止重复提交")
                     continue
                 }
-                logD11("活动项[$title] 服务端确认已完成，已解除待核实状态")
+                if (pendingJournal.resolveConfirmed(pendingAccount, "d11", sceneId, did)) {
+                    logD11("活动项[$title] 服务端确认已完成，已解除待核实状态")
+                } else {
+                    logD11("活动项[$title] 服务端确认已完成（标记暂未解除，按完成处理）")
+                }
             }
 
             // 检查今日是否已完成或已拒绝

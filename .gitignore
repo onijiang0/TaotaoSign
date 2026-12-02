@@ -43,3 +43,7 @@ google-services.json
 *.pyc
 __pycache__/
 .venv/
+
+# Diagnostics: ignore raw logs, keep the sanitized ones
+!diagnostics/logs/*.log
+!diagnostics/logs/*.txt

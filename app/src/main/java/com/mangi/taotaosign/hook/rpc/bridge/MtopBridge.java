@@ -14,6 +14,29 @@ import java.util.Arrays;
 public class MtopBridge implements RpcBridge {
     private static final String TAG = "MtopBridge";
 
+    /** 写接口：会改变服务端状态，丢失响应时绝不重发。 */
+    private static final String[] MUTATING_APIS = {
+            "mtop.taobao.pentaprism.scene.trigger",
+            "mtop.taobao.pentaprism.scene.award",
+            "mtop.taobao.pentaprism.scene.reportClick",
+            "mtop.taobao.pentaprism.scene.reportclick",
+            "mtop.coingame.collect.reward",
+            "mtop.tmall.farm.orchard.plant.watering",
+            "mtop.tmall.farm.orchard.plant.openbox",
+            "mtop.trade.order.create",
+            "mtop.trade.order.build",
+            "mtop.trade.order.adjust"
+    };
+
+    private static boolean isMutating(String api) {
+        if (api == null) return true;
+        String lower = api.toLowerCase(java.util.Locale.ROOT);
+        for (String mutating : MUTATING_APIS) {
+            if (lower.equals(mutating.toLowerCase(java.util.Locale.ROOT))) return true;
+        }
+        return false;
+    }
+
     @Override
     public RpcVersion getVersion() {
         return RpcVersion.NEW;
@@ -42,6 +65,7 @@ public class MtopBridge implements RpcBridge {
         String data = rpcEntity.getRequestData() != null ? rpcEntity.getRequestData() : "{}";
         String version = rpcEntity.getVersion() != null ? rpcEntity.getVersion() : "1.0";
         boolean needEcode = rpcEntity.getNeedEcode();
+        boolean mutating = isMutating(api);
 
         Context ctx = ApplicationHook.appContext;
         if (ctx == null) {
@@ -50,7 +74,10 @@ public class MtopBridge implements RpcBridge {
             return rpcEntity;
         }
 
-        int maxTries = MtopAttemptPolicy.maxAttempts(tryCount);
+        // 只读接口在"请求明确没出去"时允许重试；写接口永远只发一次。
+        int maxTries = mutating
+                ? MtopAttemptPolicy.maxAttempts(tryCount)
+                : MtopAttemptPolicy.maxQueryAttempts(Math.max(2, tryCount));
         for (int i = 0; i < maxTries; i++) {
             try {
                 RpcIntervalLimit.INSTANCE.enterIntervalLimit(api);
@@ -83,10 +110,19 @@ public class MtopBridge implements RpcBridge {
                 Object ret = XposedHelpers.callMethod(resp, "getRet");
                 String retS = ret instanceof Object[] ? Arrays.toString((Object[]) ret) : String.valueOf(ret);
                 Object raw = XposedHelpers.callMethod(resp, "getBytedata");
+                String retCode = readRetCode(resp);
                 if (ret == null || raw == null) {
-                    Log.record(TAG, "[Mtop状态] " + api + " " + MtopStatusDiagnostics.describe(resp, ret, raw));
+                    Log.record(TAG, "[Mtop状态] " + api + " 第" + (i + 1) + "/" + maxTries + "次 "
+                            + MtopStatusDiagnostics.describe(resp, ret, raw));
                 }
                 String body = raw instanceof byte[] ? new String((byte[]) raw) : String.valueOf(raw);
+
+                // 请求明确没离开客户端（ANDROID_SYS_NETWORK_*）：只读接口可以安全重试。
+                if (MtopAttemptPolicy.retryable(mutating, retCode, raw) && i < maxTries - 1) {
+                    Log.debug(TAG, "[mtop] " + api + " " + retCode + "，只读接口重试 " + (i + 1) + "/" + maxTries);
+                    try { Thread.sleep(Math.max(retryInterval, 800)); } catch (Throwable ignored) {}
+                    continue;
+                }
 
                 if (retS != null && retS.contains("SUCCESS")) {
                     rpcEntity.setResponseObject(resp, body);
@@ -105,5 +141,14 @@ public class MtopBridge implements RpcBridge {
         }
         rpcEntity.setError();
         return rpcEntity;
+    }
+
+    private static String readRetCode(Object resp) {
+        try {
+            Object code = XposedHelpers.callMethod(resp, "getRetCode");
+            return code instanceof String ? (String) code : null;
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 }
