@@ -376,103 +376,39 @@ class D11Task(private val singleTitle: String? = null, private val bound: D11Bou
             val action = item.optJSONObject("assets")?.optString("action", "") ?: ""
             val actionType = item.optJSONObject("assets")?.optString("actionType", "") ?: ""
 
-            // 分享助力类任务拦截 (默认关闭)
-            val isShareTask = taskType.contains("share") || actionType.contains("SHARE") ||
-                    action.contains("share") || title.contains("助力") || title.contains("邀请") ||
-                    title.contains("拉人") || title.contains("每拉")
-            if (isShareTask) {
-                if (!d11TaskShare.value) {
-                    logD11("双11活动项[$title] 为分享助力类，已由设置关闭 (跳过)")
-                    continue
-                }
-            }
-
-            // 游戏互动类任务拦截 (默认关闭)
-            val isGameTask = taskType.contains("customize") || actionType.contains("NPC") ||
-                    actionType.contains("GAME") || action.contains("game") ||
-                    title.contains("游戏") || title.contains("玩一玩") || title.contains("玩游戏")
-            if (isGameTask) {
-                if (!d11TaskGame.value) {
-                    logD11("双11活动项[$title] 为游戏互动类，已由设置关闭 (跳过)")
-                    continue
-                }
-            }
-
-            // 资产兑换/积分兑换类任务跳过 (例如天猫积分换能量需真实扣除用户300积分)
-            if (taskType.contains("exchange") || actionType.contains("EXCHANGE") || title.contains("换能量") || title.contains("积分换")) {
-                logD11("双11活动项[$title] 为积分/资产兑换类，自动跳过以保护用户积分")
-                continue
-            }
-
-            // C2. 识别端内商品交互/点击类任务 (如 "点击商品领优惠红包"，actionType=VISIT 且 assetsMode=PURCHASE 或 desc/title 要求点击商品)
-            // 铁律 8：统一走 InteractiveTaskFilter
             val desc = item.optJSONObject("assets")?.optString("desc", "") ?: ""
-            if (InteractiveTaskFilter.isInteractiveTask(
+            val androidAppName = item.optJSONObject("assets")?.optJSONObject("extra")?.optString("androidAppName", "") ?: ""
+            val d11Decision = TaskAdmissionPolicy.evaluate(
+                TaskAdmissionPolicy.Descriptor(
+                    id = did,
+                    title = title,
+                    desc = desc,
                     taskType = taskType,
                     actionType = actionType,
                     action = action,
-                    title = title,
-                    desc = desc,
-                    assetsMode = assetsMode
+                    assetsMode = assetsMode,
+                    androidAppName = androidAppName
+                ),
+                TaskAdmissionPolicy.Switches(
+                    allowBrowseSystem = d11TaskBrowse.value,
+                    allowBrowseItem = d11TaskBrowse.value,
+                    allowJump = d11TaskJump.value,
+                    allowShare = d11TaskShare.value,
+                    allowExternalApp = d11TaskExternal.value,
+                    allowGame = d11TaskGame.value,
+                    allowSign = false
                 )
-            ) {
-                val why = InteractiveTaskFilter.describeMatch(
-                    actionType = actionType,
-                    action = action,
-                    title = title,
-                    desc = desc,
-                    assetsMode = assetsMode
-                )
-                logD11("双11活动项[$title] 为端内交互型任务($why)，纯接口无法模拟点击，自动跳过以规避风控")
-                continue
-            }
-
-            // 4. 第三方独立外部 App 跳转类判定 (快手/头条/美团/趣头条/菜鸟/百度/闲鱼/支付宝等端外独立客户端)
-            val extraObj = item.optJSONObject("assets")?.optJSONObject("extra")
-            val androidAppName = extraObj?.optString("androidAppName", "") ?: ""
-            val isThirdPartyApp = action.startsWith("ksnebula://") ||
-                    action.startsWith("snssdk") ||
-                    action.startsWith("imeituan://") ||
-                    action.startsWith("qtt://") ||
-                    action.startsWith("cainiao://") ||
-                    action.startsWith("baiduboxapp://") ||
-                    action.startsWith("fleamarket://") ||
-                    action.startsWith("alipays://") ||
-                    action.contains("goofish.com") ||
-                    androidAppName.isNotEmpty() ||
-                    title.contains("快手") ||
-                    title.contains("美团") ||
-                    title.contains("头条") ||
-                    title.contains("趣头条") ||
-                    title.contains("菜鸟") ||
-                    title.contains("百度") ||
-                    title.contains("闲鱼") ||
-                    title.contains("支付宝")
-
-            if (isThirdPartyApp) {
-                if (!d11TaskExternal.value) {
-                    logD11("双11活动项[$title] 为第三方外部App跳转类(快手/头条/菜鸟/闲鱼/百度等)，已由设置关闭 (跳过)")
+            )
+            when (d11Decision.verdict) {
+                TaskAdmissionPolicy.Verdict.SKIP_FILTERED -> {
+                    logD11("双11活动项[$title] 跳过：${d11Decision.reason}")
                     continue
                 }
-            }
-
-            // 5. 阿里端内跳转判定 (淘特/微博/端内活动页)
-            val isInternalJump = action.startsWith("taobaolite://") ||
-                    action.startsWith("sinaweibo://") ||
-                    taskType == "system_task_open" ||
-                    taskType == "task_open" ||
-                    (taskType == "task_jump" && (title.contains("去") || title.contains("打开") || title.contains("逛逛")))
-
-            val isExternalJump = isThirdPartyApp || isInternalJump
-
-            // 子开关控制 (好物浏览、搜索好物等属于内部浏览类任务)
-            if (isInternalJump && !d11TaskJump.value) {
-                logD11("活动项[$title] 是端内跳转类任务，已由设置关闭 (跳过)")
-                continue
-            }
-            if (!isExternalJump && !d11TaskBrowse.value) {
-                logD11("活动项[$title] 是浏览类任务，已由设置关闭 (跳过)")
-                continue
+                TaskAdmissionPolicy.Verdict.SKIP_UNKNOWN -> {
+                    logD11("❓ 未知双11任务[$title] 已保守跳过 | did=$did | taskType=$taskType | actionType=$actionType | assetsMode=$assetsMode")
+                    continue
+                }
+                TaskAdmissionPolicy.Verdict.ALLOW -> Unit
             }
 
             val activityId = params.optString("activityId", "100260")

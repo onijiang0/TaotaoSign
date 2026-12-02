@@ -124,7 +124,7 @@ internal object TaskAdmissionPolicy {
             "task_browse" ->
                 if (s.allowBrowseItem) Decision(Verdict.ALLOW, "商品浏览类")
                 else Decision(Verdict.SKIP_FILTERED, "商品浏览类，已由设置关闭")
-            "task_jump" ->
+            "task_jump", "system_task_open", "task_open" ->
                 if (s.allowJump) Decision(Verdict.ALLOW, "端内跳转类")
                 else Decision(Verdict.SKIP_FILTERED, "端内跳转类，已由设置关闭")
             "task_sign", "system_task_sign" ->

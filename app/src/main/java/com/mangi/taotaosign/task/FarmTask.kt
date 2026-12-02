@@ -1327,109 +1327,48 @@ class FarmTask : ModelTask() {
 
 
 
-            // 2. 购买/交易类任务跳过 (需真实下单购买，无法自动完成)
-            // 铁律 5：统一走 TradeTaskFilter。
-            // 【旧代码 bug 修正】原条件里的 actionType == "PLAINVISIT" 是错的：
-            // PLAINVISIT 是「纯浏览」动作，属于最容易完成的浏览类任务，
-            // 被当成交易类跳过等于把可做的任务全部主动丢掉。
-            if (TradeTaskFilter.isTradeTask(
+            // 2. 统一准入判定（白名单准入 + 未知任务保守跳过）
+            val farmDesc = item.optJSONObject("assets")?.optString("desc", "") ?: ""
+            val farmAssetsMode = item.optString("assetsMode", "")
+            val farmAndroidApp = item.optJSONObject("assets")?.optJSONObject("extra")?.optString("androidAppName", "") ?: ""
+            val farmDecision = TaskAdmissionPolicy.evaluate(
+                TaskAdmissionPolicy.Descriptor(
+                    id = did,
+                    title = title,
+                    desc = farmDesc,
                     taskType = taskType,
                     actionType = actionType,
                     action = action,
-                    title = title,
-                    desc = item.optJSONObject("assets")?.optString("desc", "") ?: "",
-                    assetsMode = item.optString("assetsMode", "")
+                    assetsMode = farmAssetsMode,
+                    androidAppName = farmAndroidApp
+                ),
+                TaskAdmissionPolicy.Switches(
+                    allowBrowseSystem = farmTaskBrowse.value,
+                    allowBrowseItem = farmTaskBrowse.value,
+                    allowJump = farmTaskJump.value,
+                    allowShare = farmTaskShare.value,
+                    allowExternalApp = farmTaskExternal.value,
+                    allowGame = farmTaskGame.value,
+                    allowSign = farmTaskAward.value
                 )
-            ) {
-                val why = TradeTaskFilter.describeMatch(
-                    taskType = taskType,
-                    action = action,
-                    title = title,
-                    desc = item.optJSONObject("assets")?.optString("desc", "") ?: "",
-                    assetsMode = item.optString("assetsMode", "")
-                )
-                logFarm("农场任务[$title] 为购买交易类($why)，自动跳过")
-                continue
-            }
-
-            // 3. 分享助力类任务判定与过滤
-            val isShareTask = taskType.contains("share") || actionType.contains("SHARE") ||
-                    action.contains("share") || title.contains("助力") || title.contains("邀请") ||
-                    title.contains("拉人") || title.contains("朋友")
-            if (isShareTask) {
-                if (!farmTaskShare.value) {
-                    logFarm("农场任务[$title] 为分享助力类，已由设置关闭 (跳过)")
+            )
+            when (farmDecision.verdict) {
+                TaskAdmissionPolicy.Verdict.SKIP_FILTERED -> {
+                    logFarm("农场任务[$title] 跳过：${farmDecision.reason}")
                     continue
                 }
-            }
-
-            // 3. 游戏互动类任务判定与过滤
-            val isGameTask = taskType.contains("customize") || actionType.contains("NPC") ||
-                    actionType.contains("GAME") || action.contains("game") ||
-                    title.contains("游戏") || title.contains("玩一玩") || title.contains("玩游戏") ||
-                    title.contains("三国") || title.contains("消消乐")
-            if (isGameTask) {
-                if (!farmTaskGame.value) {
-                    logFarm("农场任务[$title] 为游戏互动类，已由设置关闭 (跳过)")
+                TaskAdmissionPolicy.Verdict.SKIP_UNKNOWN -> {
+                    logFarm("❓ 未知农场任务[$title] 已保守跳过 | did=$did | taskType=$taskType | actionType=$actionType | assetsMode=$farmAssetsMode")
                     continue
                 }
+                TaskAdmissionPolicy.Verdict.ALLOW -> Unit
             }
 
-            // 3.5 【铁律 8】端内商品点击/加购类任务识别跳过
-            // 农场之前完全没做这个过滤：服务端下发 assetsMode=PURCHASE 或「点击商品」类任务时，
-            // 会照常走心跳 + trigger，必然被风控标记。
-            if (InteractiveTaskFilter.isInteractiveTask(
-                    taskType = taskType,
-                    actionType = actionType,
-                    action = action,
-                    title = title,
-                    desc = item.optJSONObject("assets")?.optString("desc", "") ?: "",
-                    assetsMode = item.optString("assetsMode", "")
-                )
-            ) {
-                val why = InteractiveTaskFilter.describeMatch(
-                    taskType = taskType,
-                    actionType = actionType,
-                    action = action,
-                    title = title,
-                    desc = item.optJSONObject("assets")?.optString("desc", "") ?: "",
-                    assetsMode = item.optString("assetsMode", "")
-                )
-                logFarm("农场任务[$title] 为端内交互型任务($why)，纯接口无法模拟点击，自动跳过以规避风控")
-                continue
-            }
-
-            // 4. 第三方独立外部 App 跳转类判定 (快手/头条/美团/趣头条/菜鸟/百度/闲鱼/支付宝等端外客户端)
-            val extraObj = item.optJSONObject("assets")?.optJSONObject("extra")
-            val androidAppName = extraObj?.optString("androidAppName", "") ?: ""
-            val isThirdPartyApp = action.startsWith("ksnebula://") ||
-                    action.startsWith("snssdk") ||
-                    action.startsWith("imeituan://") ||
-                    action.startsWith("qtt://") ||
-                    action.startsWith("cainiao://") ||
-                    action.startsWith("baiduboxapp://") ||
-                    action.startsWith("fleamarket://") ||
-                    action.startsWith("alipays://") ||
-                    action.contains("goofish.com") ||
-                    androidAppName.isNotEmpty() ||
-                    title.contains("快手") ||
-                    title.contains("美团") ||
-                    title.contains("头条") ||
-                    title.contains("趣头条") ||
-                    title.contains("菜鸟") ||
-                    title.contains("百度") ||
-                    title.contains("闲鱼") ||
-                    title.contains("支付宝")
-
-            if (isThirdPartyApp) {
-                if (farmTaskExternal.value) {
-                    val landingUrl = params.optString("landingUrl", "")
-                        .ifEmpty { params.optJSONObject("extra")?.optString("landingUrl", "") ?: "" }
-                        .ifEmpty { item.optJSONObject("assets")?.optJSONObject("extra")?.optString("landingUrl", "") ?: "" }
-                    executeFarmJumpTask("5387", did, title, action, params, isThirdParty = true, landingUrl = landingUrl)
-                } else {
-                    logFarm("农场任务[$title] 为第三方外部App跳转类(快手/头条/美团/菜鸟/闲鱼/百度等)，已由设置关闭 (跳过)")
-                }
+            if (farmDecision.reason == "外部App跳转类") {
+                val landingUrl = params.optString("landingUrl", "")
+                    .ifEmpty { params.optJSONObject("extra")?.optString("landingUrl", "") ?: "" }
+                    .ifEmpty { item.optJSONObject("assets")?.optJSONObject("extra")?.optString("landingUrl", "") ?: "" }
+                executeFarmJumpTask("5387", did, title, action, params, isThirdParty = true, landingUrl = landingUrl)
                 continue
             }
 
