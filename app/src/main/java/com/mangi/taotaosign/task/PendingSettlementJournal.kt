@@ -25,6 +25,8 @@ internal class PendingSettlementJournal(private val directory: File) {
     private companion object {
         const val MARKER_TTL_MS = 4 * 60 * 60 * 1000L
         val DAY_KEY = SimpleDateFormat("yyyyMMdd", Locale.US)
+        val MARKER_NAME = Regex("[0-9a-f]{64}\\.pending")
+        val SAFE_CATEGORIES = setOf("coin", "coin-sign", "coin-award", "farm", "farm-sign", "farm-award", "d11", "d11-award")
     }
 
     private fun dayKey(timeMillis: Long): String = DAY_KEY.format(Date(timeMillis))
@@ -195,8 +197,4 @@ internal class PendingSettlementJournal(private val directory: File) {
         }
     } catch (_: Exception) { false }
 
-    companion object {
-        private val MARKER_NAME = Regex("[0-9a-f]{64}\\.pending")
-        private val SAFE_CATEGORIES = setOf("coin", "coin-sign", "coin-award", "farm", "farm-sign", "farm-award", "d11", "d11-award")
-    }
 }

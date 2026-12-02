@@ -81,6 +81,15 @@ object RequestManager {
         return result
     }
 
+    /** mtop 网关返回 ret=["FAIL_..."] 时判定为失败（业务层错误码由调用方自行解析） */
+    private fun isMtopFailure(body: String): Boolean {
+        if (body.isBlank() || body.trim() == "null") return true
+        val retIdx = body.indexOf("\"ret\"")
+        if (retIdx < 0) return false
+        val seg = body.substring(retIdx, minOf(body.length, retIdx + 120))
+        return seg.contains("\"FAIL") || seg.contains("FAIL_SYS") || seg.contains("FAIL_BIZ")
+    }
+
     /**
      * 处理失败逻辑：计数、报警、熔断
      */
