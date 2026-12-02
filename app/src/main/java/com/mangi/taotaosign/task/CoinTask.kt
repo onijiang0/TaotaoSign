@@ -213,11 +213,24 @@ class CoinTask : ModelTask() {
 
             val planAwards = ArrayList<JSONObject>()
             val planBrowse = ArrayList<JSONObject>()
+            var doneCount = 0
+            var filteredCount = 0
+            var unknownCount = 0
+            val policySwitches = TaskAdmissionPolicy.Switches(
+                allowBrowseSystem = browseMaster.value && browseSystemBrowse.value,
+                allowBrowseItem = browseMaster.value && browseTaskBrowse.value,
+                allowJump = browseMaster.value && browseTaskJump.value,
+                allowShare = browseMaster.value && browseSystemShare.value,
+                allowExternalApp = browseMaster.value && browseTaskExternal.value,
+                allowGame = browseMaster.value && browseSystemCustomize.value,
+                allowSign = false
+            )
 
             for (t in model) {
                 val id = t.optString("id")
                 val assets = t.optJSONObject("assets") ?: JSONObject()
                 val title = assets.optString("title", assets.optString("desc", id))
+                val desc = assets.optString("desc", "")
                 val status = t.optString("status", "")
                 val type = t.optString("taskType", "")
 
@@ -237,68 +250,52 @@ class CoinTask : ModelTask() {
                     continue
                 }
 
+                val progress = t.optJSONObject("progress")
+                val times = progress?.optInt("times", 0) ?: 0
+                val maxTimes = progress?.optInt("maxTimes", 1) ?: 1
+                if (times >= maxTimes) {
+                    doneCount++
+                    continue
+                }
+                if (Status.hasFlagToday("coin::reject::$id")) {
+                    filteredCount++
+                    continue
+                }
+
                 val action = assets.optString("action", "")
                 val actionType = assets.optString("actionType", "")
-
-                // 分享助力类拦截
-                val isShare = type.contains("share") || actionType.contains("SHARE") || action.contains("share") ||
-                        title.contains("助力") || title.contains("拉人") || title.contains("邀请")
-                if (isShare && !browseSystemShare.value) {
-                    logCoin("淘金币任务[$title] 为分享助力类，已由设置关闭 (跳过)")
-                    continue
-                }
-
-                // 判断是否是第三方外部 App 跳转 (快手/百度/闲鱼/支付宝/菜鸟/头条等)
-                val extraObj = assets.optJSONObject("extra")
-                val androidAppName = extraObj?.optString("androidAppName", "") ?: ""
-                val isExternalApp = action.startsWith("ksnebula://") ||
-                        action.startsWith("snssdk") ||
-                        action.startsWith("imeituan://") ||
-                        action.startsWith("qtt://") ||
-                        action.startsWith("cainiao://") ||
-                        action.startsWith("baiduboxapp://") ||
-                        action.startsWith("fleamarket://") ||
-                        action.startsWith("alipays://") ||
-                        action.contains("goofish.com") ||
-                        androidAppName.isNotEmpty() ||
-                        title.contains("快手") ||
-                        title.contains("美团") ||
-                        title.contains("头条") ||
-                        title.contains("趣头条") ||
-                        title.contains("菜鸟") ||
-                        title.contains("百度") ||
-                        title.contains("闲鱼") ||
-                        title.contains("支付宝") ||
-                        title.contains("蚂蚁庄园")
-
-                // 外部应用跳转受 browseTaskExternal 开关管控
-                if (isExternalApp && !browseTaskExternal.value) {
-                    logCoin("淘金币任务[$title] 为第三方外部App跳转类，已由设置关闭 (跳过)")
-                    continue
-                }
-
-                // 游戏互动类拦截 (仅在非外部跳转任务时拦截游戏互动)
-                val isGame = !isExternalApp && (type.contains("customize") || actionType.contains("NPC") || actionType.contains("GAME") ||
-                        action.contains("game") || title.contains("游戏") || title.contains("玩一玩") ||
-                        title.contains("修仙") || title.contains("打卡领手机"))
-                if (isGame && !browseSystemCustomize.value) {
-                    logCoin("淘金币任务[$title] 为游戏互动类，已由设置关闭 (跳过)")
-                    continue
-                }
-
-                if (browseMaster.value && isTaskTypeEnabled(type)) {
-                    val progress = t.optJSONObject("progress")
-                    val times = progress?.optInt("times", 0) ?: 0
-                    val maxTimes = progress?.optInt("maxTimes", 1) ?: 1
-                    if (times < maxTimes && !Status.hasFlagToday("coin::reject::$id")) {
+                val androidAppName = assets.optJSONObject("extra")?.optString("androidAppName", "") ?: ""
+                val decision = TaskAdmissionPolicy.evaluate(
+                    TaskAdmissionPolicy.Descriptor(
+                        id = id,
+                        title = title,
+                        desc = desc,
+                        taskType = type,
+                        actionType = actionType,
+                        action = action,
+                        assetsMode = assetsMode,
+                        androidAppName = androidAppName
+                    ),
+                    policySwitches
+                )
+                when (decision.verdict) {
+                    TaskAdmissionPolicy.Verdict.ALLOW -> {
                         t.put("__title", title)
                         t.put("__remain", maxTimes - times)
                         planBrowse.add(t)
                     }
+                    TaskAdmissionPolicy.Verdict.SKIP_FILTERED -> {
+                        filteredCount++
+                        logCoin("淘金币任务[$title] 跳过：${decision.reason}")
+                    }
+                    TaskAdmissionPolicy.Verdict.SKIP_UNKNOWN -> {
+                        unknownCount++
+                        logCoin("❓ 未知淘金币任务[$title] 已保守跳过 | id=$id | taskType=$type | actionType=$actionType | assetsMode=$assetsMode")
+                    }
                 }
             }
 
-            logCoin("📋 淘金币盘点: 待领奖 ${planAwards.size} 项，待浏览 ${planBrowse.size} 项")
+            logCoin("📋 淘金币盘点汇总: 总计 ${model.size} | 已完成 $doneCount | 待领奖 ${planAwards.size} | 将执行 ${planBrowse.size} | 过滤跳过 $filteredCount | 未知跳过 $unknownCount")
 
             // 1. 优先领取已就绪的普通任务奖励
             if (coinAward.value) {
