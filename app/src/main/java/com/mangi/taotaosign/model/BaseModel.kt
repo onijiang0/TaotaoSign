@@ -33,9 +33,9 @@ class BaseModel : Model() {
 
     override fun getFields(): ModelFields {
         val modelFields = ModelFields()
-        // 1. 基础启停与宿主策略
-        modelFields.addField(autoRunOnHostStart) // 随宿主启动自动执行 (默认开启)
+        // 1. 基础启停与宿主策略（父开关在前，子开关在后）
         modelFields.addField(autoTasksEnabled) // 自动任务总开关（只控制自动入口）
+        modelFields.addField(autoRunOnHostStart) // 随宿主启动自动执行
         modelFields.addField(stayAwake) // 是否保持唤醒状态
 
         // 2. 调度时间与轮次
@@ -44,7 +44,6 @@ class BaseModel : Model() {
         modelFields.addField(randomTaskDelayPreset)
         modelFields.addField(randomTaskDelayMin)
         modelFields.addField(randomTaskDelayMax)
-        // 并发调度：允许把不同板块拆到多个「车道」同时跑
         modelFields.addField(enableParallelScheduling) // 启用并发调度总开关
         modelFields.addField(parallelLanes) // 并发车道划分
         modelFields.addField(modelSleepTime) // 模块休眠时间范围
@@ -54,23 +53,22 @@ class BaseModel : Model() {
         modelFields.addField(errNotify) // 异常通知开关
         modelFields.addField(setMaxErrorCount) // 异常次数阈值
 
-        // 4. 网络与抓包接口
-        modelFields.addField(newRpc) // 是否启用新接口
-        modelFields.addField(debugMode) // 是否开启抓包调试模式
-        modelFields.addField(rawLogNoMask) // 测试模式：关闭日志脱敏
-        modelFields.addField(balanceSample) // 被动提取余额候选字段
-        modelFields.addField(sendHookData) // 启用Hook数据转发
-        modelFields.addField(sendHookDataUrl) // Hook数据转发地址
-
-        // 5. 日志、气泡与系统配置
-        modelFields.addField(recordLog) // 是否记录运行日志
+        // 4. 通知、气泡与日志
+        modelFields.addField(enableNotify) // 通知栏进度提示
+        modelFields.addField(enableOnGoing) // 通知栏常驻禁删
         modelFields.addField(showToast) // 是否显示气泡提示
         modelFields.addField(toastOffsetY) // 气泡提示纵向偏移
         modelFields.addField(toastPerfix) // 气泡提示前缀
+        modelFields.addField(recordLog) // 是否记录运行日志
         modelFields.addField(languageSimplifiedChinese) // 只显示中文并设置时区
-        modelFields.addField(enableNotify) // 通知栏进度提示
-        modelFields.addField(enableOnGoing) // 通知栏常驻禁删
-        // 兜底手段：默认全部关闭，只有「任务确实不跑」时才需要手动开启
+
+        // 5. 开发者调试与抓包（收拢至底部，开启完整抓包后展开子项）
+        modelFields.addField(debugMode) // 是否开启抓包调试模式
+        modelFields.addField(newRpc) // 是否启用新接口
+        modelFields.addField(balanceSample) // 被动提取余额候选字段
+        modelFields.addField(sendHookData) // 启用Hook数据转发
+        modelFields.addField(sendHookDataUrl) // Hook数据转发地址
+        modelFields.addField(rawLogNoMask) // 测试模式：关闭日志脱敏
         return modelFields
     }
 

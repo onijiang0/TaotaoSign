@@ -146,10 +146,67 @@ public class ContentPagerAdapter extends FragmentStateAdapter {
     }
 
     private static class ContentAdapter extends RecyclerView.Adapter<ContentAdapter.ViewHolder> {
+        private static final java.util.Set<String> VISIBILITY_PARENT_CODES = new java.util.HashSet<>(
+                java.util.Arrays.asList(
+                        "autoTasksEnabled",
+                        "randomTaskDelay",
+                        "enableParallelScheduling",
+                        "enableNotify",
+                        "showToast",
+                        "debugMode",
+                        "sendHookData"
+                )
+        );
         private final ArrayList<ModelField<?>> modelFields;
+        private final ArrayList<ModelField<?>> visibleFields = new ArrayList<>();
 
         public ContentAdapter(ArrayList<ModelField<?>> modelFields) {
             this.modelFields = modelFields;
+            rebuildVisibleFields();
+        }
+
+        private void rebuildVisibleFields() {
+            visibleFields.clear();
+            for (ModelField<?> field : modelFields) {
+                if (isFieldVisible(field)) {
+                    visibleFields.add(field);
+                }
+            }
+        }
+
+        @SuppressLint("NotifyDataSetChanged")
+        private void refreshVisibleFields() {
+            rebuildVisibleFields();
+            notifyDataSetChanged();
+        }
+
+        private boolean isBoolEnabled(String code) {
+            ModelField<?> parent = findField(code);
+            return parent == null || Boolean.TRUE.equals(parent.getValue());
+        }
+
+        private boolean isDelayCustomPreset() {
+            ModelField<?> preset = findField("randomTaskDelayPreset");
+            return preset != null && Integer.valueOf(3).equals(preset.getValue());
+        }
+
+        private boolean isFieldVisible(ModelField<?> field) {
+            String code = field.getCode();
+            if ("autoRunOnHostStart".equals(code)) return isBoolEnabled("autoTasksEnabled");
+            if ("randomTaskDelayPreset".equals(code)) return isBoolEnabled("randomTaskDelay");
+            if ("randomTaskDelayMin".equals(code) || "randomTaskDelayMax".equals(code)) {
+                return isBoolEnabled("randomTaskDelay") && isDelayCustomPreset();
+            }
+            if ("parallelLanes".equals(code)) return isBoolEnabled("enableParallelScheduling");
+            if ("enableOnGoing".equals(code)) return isBoolEnabled("enableNotify");
+            if ("toastOffsetY".equals(code) || "toastPerfix".equals(code)) return isBoolEnabled("showToast");
+            if ("newRpc".equals(code) || "balanceSample".equals(code) || "sendHookData".equals(code)) {
+                return isBoolEnabled("debugMode");
+            }
+            if ("sendHookDataUrl".equals(code)) {
+                return isBoolEnabled("debugMode") && isBoolEnabled("sendHookData");
+            }
+            return true;
         }
 
         @NonNull
@@ -163,13 +220,15 @@ public class ContentPagerAdapter extends FragmentStateAdapter {
         public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
             ViewGroup container = holder.itemView.findViewById(R.id.item_container);
             container.removeAllViews();
-            ModelField<?> field = modelFields.get(position);
+            ModelField<?> field = visibleFields.get(position);
             if ("rawLogNoMask".equals(field.getCode()) && !rawLogLeaseActive()) {
                 field.setObjectValue(false);
             }
             View fieldView;
             if ("parallelLanes".equals(field.getCode()) && field instanceof StringModelField) {
                 fieldView = parallelLaneView(container, (StringModelField) field);
+            } else if ("randomTaskDelayPreset".equals(field.getCode()) && field instanceof ChoiceModelField) {
+                fieldView = delayPresetView(container, (ChoiceModelField) field);
             } else if ("aiProviderPreset".equals(field.getCode()) && field instanceof ChoiceModelField) {
                 fieldView = providerView(container, (ChoiceModelField) field);
             } else if ("aiProtocol".equals(field.getCode()) && field instanceof ChoiceModelField) {
@@ -185,22 +244,12 @@ public class ContentPagerAdapter extends FragmentStateAdapter {
                 if ("rawLogNoMask".equals(field.getCode())) {
                     Switch toggle = findSwitch(fieldView);
                     if (toggle != null) configureRawLogToggle(toggle, field);
-                } else if ("autoRunOnHostStart".equals(field.getCode()) || "parallelLanes".equals(field.getCode())) {
-                    String parentCode = "parallelLanes".equals(field.getCode()) ? "enableParallelScheduling" : "autoTasksEnabled";
-                    ModelField<?> parent = findField(parentCode);
-                    setEnabledRecursively(fieldView, parent == null || Boolean.TRUE.equals(parent.getValue()));
-                } else if ("autoTasksEnabled".equals(field.getCode()) || "enableParallelScheduling".equals(field.getCode())) {
+                } else if (VISIBILITY_PARENT_CODES.contains(field.getCode())) {
                     Switch toggle = findSwitch(fieldView);
                     if (toggle != null) {
                         toggle.setOnClickListener(v -> {
                             field.setObjectValue(toggle.isChecked());
-                            String childCode = "enableParallelScheduling".equals(field.getCode()) ? "parallelLanes" : "autoRunOnHostStart";
-                            for (int i = 0; i < modelFields.size(); i++) {
-                                if (childCode.equals(modelFields.get(i).getCode())) {
-                                    notifyItemChanged(i);
-                                    break;
-                                }
-                            }
+                            refreshVisibleFields();
                         });
                     }
                 }
@@ -435,9 +484,31 @@ public class ContentPagerAdapter extends FragmentStateAdapter {
             return button;
         }
 
+        private View delayPresetView(ViewGroup parent, ChoiceModelField field) {
+            Button button = settingsButton(parent);
+            String[] choices = field.getExpandKey();
+            int current = field.getValue() == null ? 1 : field.getValue();
+            button.setText(current >= 0 && current < choices.length
+                    ? field.getName() + "：" + choices[current]
+                    : field.getName());
+            button.setOnClickListener(v -> {
+                int[] selected = { field.getValue() == null ? 1 : field.getValue() };
+                new MaterialAlertDialogBuilder(v.getContext())
+                        .setTitle(field.getName())
+                        .setSingleChoiceItems(choices, selected[0], (dialog, index) -> selected[0] = index)
+                        .setNegativeButton("取消", null)
+                        .setPositiveButton("确认", (dialog, which) -> {
+                            field.setObjectValue(selected[0]);
+                            refreshVisibleFields();
+                        })
+                        .show();
+            });
+            return button;
+        }
+
         @Override
         public int getItemCount() {
-            return modelFields.size();
+            return visibleFields.size();
         }
 
         static class ViewHolder extends RecyclerView.ViewHolder {
