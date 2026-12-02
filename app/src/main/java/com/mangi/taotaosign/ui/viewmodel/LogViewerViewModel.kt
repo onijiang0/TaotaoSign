@@ -39,11 +39,21 @@ import java.util.concurrent.atomic.AtomicLong
 /**
  * 日志 UI 状态
  */
+enum class LogCategoryFilter(val label: String) {
+    ALL("全部"),
+    COIN("淘金币"),
+    FARM("农场"),
+    D11("双11"),
+    ERROR("错误")
+}
+
 data class LogUiState(
     val mappingList: List<Int> = emptyList(),
     val isLoading: Boolean = true,
     val isSearching: Boolean = false,
     val searchQuery: String = "",
+    val categoryFilter: LogCategoryFilter = LogCategoryFilter.ALL,
+    val isUnifiedLog: Boolean = false,
     val totalCount: Int = 0,
     val autoScroll: Boolean = true
 )
@@ -93,6 +103,8 @@ class LogViewerViewModel(application: Application) : AndroidViewModel(applicatio
     fun loadLogs(path: String) {
         if (currentFilePath == path && loadJob?.isActive == true) return
         currentFilePath = path
+        val unified = File(path).name.equals("record.log", ignoreCase = true)
+        _uiState.update { it.copy(isUnifiedLog = unified, categoryFilter = LogCategoryFilter.ALL) }
 
         loadJob?.cancel()
         updateJob?.cancel()
@@ -196,18 +208,36 @@ class LogViewerViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    fun selectCategory(category: LogCategoryFilter) {
+        if (_uiState.value.categoryFilter == category) return
+        _uiState.update { it.copy(categoryFilter = category, isSearching = true) }
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch { refreshList() }
+    }
+
+    private fun matchesCategory(line: String, category: LogCategoryFilter): Boolean = when (category) {
+        LogCategoryFilter.ALL -> true
+        LogCategoryFilter.COIN -> line.contains("[CoinTask]") || line.contains("淘金币")
+        LogCategoryFilter.FARM -> line.contains("[FarmTask]") || line.contains("芭芭农场") || line.contains("农场")
+        LogCategoryFilter.D11 -> line.contains("[D11Task]") || line.contains("双11")
+        LogCategoryFilter.ERROR -> line.contains("❌") || line.contains("⚠️") ||
+            line.contains("失败") || line.contains("Exception") || line.contains("Error")
+    }
+
     private suspend fun refreshList() {
         val query = _uiState.value.searchQuery.trim()
+        val category = _uiState.value.categoryFilter
 
         val resultOffsets = withContext(Dispatchers.IO) {
             synchronized(allLineOffsets) {
-                if (query.isEmpty()) {
+                if (query.isEmpty() && category == LogCategoryFilter.ALL) {
                     ArrayList(allLineOffsets)
                 } else {
                     allLineOffsets.filter { offset ->
                         ensureActive()
-                        val line = readLineAt(offset)
-                        line?.contains(query, ignoreCase = true) ?: false
+                        val line = readLineAt(offset) ?: return@filter false
+                        (category == LogCategoryFilter.ALL || matchesCategory(line, category)) &&
+                            (query.isEmpty() || line.contains(query, ignoreCase = true))
                     }
                 }
             }
@@ -391,9 +421,26 @@ class LogViewerViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun clearLogFile(context: Context) {
         val path = currentFilePath ?: return
+        val clearAll = _uiState.value.isUnifiedLog
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                if (Files.clearFile(File(path))) {
+                if (clearAll) {
+                    val result = com.mangi.taotaosign.ui.LogCleanup.clear(Files.LOG_DIR)
+                    synchronized(allLineOffsets) { allLineOffsets.clear() }
+                    lineCache.evictAll()
+                    lastKnownFileSize.set(0L)
+                    refreshList()
+                    val msg = if (result.failures.isNotEmpty()) {
+                        "已清空 ${result.deleted} 个日志，失败：${result.failures.joinToString("、")}"
+                    } else {
+                        "已清空全部日志（备份已保留）"
+                    }
+                    withContext(Dispatchers.Main) { ToastUtil.showToast(context, msg) }
+                } else if (Files.clearFile(File(path))) {
+                    synchronized(allLineOffsets) { allLineOffsets.clear() }
+                    lineCache.evictAll()
+                    lastKnownFileSize.set(0L)
+                    refreshList()
                     withContext(Dispatchers.Main) {
                         ToastUtil.showToast(context, "文件已清空")
                     }

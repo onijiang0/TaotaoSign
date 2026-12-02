@@ -2,51 +2,92 @@ package com.mangi.taotaosign.ui.screen.content
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Agriculture
-import androidx.compose.material.icons.rounded.AlignVerticalTop
-import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.filled.CleaningServices
+import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.MonetizationOn
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.mangi.taotaosign.ui.MainActivity
-import com.mangi.taotaosign.ui.screen.components.MenuButton
+import com.mangi.taotaosign.ui.compose.CommonAlertDialog
+import com.mangi.taotaosign.ui.screen.components.SettingsItem
 
 @Composable
 fun LogsContent(
     onEvent: (MainActivity.MainUiEvent) -> Unit
 ) {
+    var showClearDialog by remember { mutableStateOf(false) }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .padding(16.dp),
-        verticalArrangement = Arrangement.Center, // 居中显示
-        horizontalAlignment = Alignment.CenterHorizontally
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        val modifier = Modifier.weight(1f)
+        Text(
+            text = "日志查看",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary
+        )
 
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            MenuButton(text = "淘金币日志", icon = Icons.Rounded.MonetizationOn, modifier = modifier) { onEvent(MainActivity.MainUiEvent.OpenCoinLog) }
-            MenuButton(text = "农场日志", icon = Icons.Rounded.Agriculture, modifier = modifier) { onEvent(MainActivity.MainUiEvent.OpenFarmLog) }
-        }
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            MenuButton(text = "双11日志", icon = Icons.Rounded.AlignVerticalTop, modifier = modifier) { onEvent(MainActivity.MainUiEvent.OpenD11Log) }
-            MenuButton(text = "错误日志", icon = Icons.Rounded.BugReport, modifier = modifier) { onEvent(MainActivity.MainUiEvent.OpenErrorLog) }
-        }
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            MenuButton(text = "全部日志", icon = Icons.Rounded.Description, modifier = modifier) { onEvent(MainActivity.MainUiEvent.OpenAllLog) }
-            MenuButton(text = "SPY日志", icon = Icons.Rounded.History, modifier = modifier) { onEvent(MainActivity.MainUiEvent.OpenCaptureLog) }
-        }
+        SettingsItem(
+            title = "运行日志",
+            subtitle = "支持顶部按 全部 / 淘金币 / 农场 / 双11 / 错误 实时筛选",
+            icon = Icons.Rounded.Description,
+            onClick = { onEvent(MainActivity.MainUiEvent.OpenAllLog) }
+        )
+
+        SettingsItem(
+            title = "SPY 抓包日志",
+            subtitle = "独立查看完整抓包报文，避免刷屏日常日志",
+            icon = Icons.Rounded.History,
+            onClick = { onEvent(MainActivity.MainUiEvent.OpenCaptureLog) }
+        )
+
+        Spacer(Modifier.height(8.dp))
+
+        Text(
+            text = "日志清理",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary
+        )
+
+        SettingsItem(
+            title = "清空全部日志",
+            subtitle = "一键清空运行日志、分类日志及抓包日志（保留备份）",
+            icon = Icons.Default.CleaningServices,
+            isDanger = true,
+            onClick = { showClearDialog = true }
+        )
+    }
+
+    if (showClearDialog) {
+        CommonAlertDialog(
+            showDialog = true,
+            onDismissRequest = { showClearDialog = false },
+            onConfirm = {
+                showClearDialog = false
+                onEvent(MainActivity.MainUiEvent.ClearLogs)
+            },
+            title = "清空全部日志？",
+            text = "将清空所有当前日志文件，无法撤销；备份目录不会删除。",
+            icon = Icons.Outlined.Warning,
+            iconTint = MaterialTheme.colorScheme.error,
+            confirmText = "确认清空",
+            confirmButtonColor = MaterialTheme.colorScheme.error
+        )
     }
 }

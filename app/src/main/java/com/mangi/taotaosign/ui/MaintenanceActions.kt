@@ -18,8 +18,10 @@ object LogCleanup {
         for (file in entries) {
             if (!file.isFile) continue // Keep backup directories and other non-files.
             try {
-                if (file.delete()) deleted++ else failures.add(file.name)
-            } catch (_: SecurityException) {
+                if (file.length() == 0L) continue
+                java.io.FileOutputStream(file, false).use { }
+                deleted++
+            } catch (_: Exception) {
                 failures.add(file.name)
             }
         }

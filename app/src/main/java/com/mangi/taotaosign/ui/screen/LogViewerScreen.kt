@@ -28,6 +28,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -56,6 +58,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -104,6 +107,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.mangi.taotaosign.ui.compose.CommonAlertDialog
+import com.mangi.taotaosign.ui.viewmodel.LogCategoryFilter
 import com.mangi.taotaosign.ui.viewmodel.LogViewerViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -434,7 +438,24 @@ fun LogViewerScreen(
                     )
                 }
             } else {
-                SelectionContainer {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    if (uiState.isUnifiedLog) {
+                        LazyRow(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(LogCategoryFilter.entries) { filter ->
+                                FilterChip(
+                                    selected = uiState.categoryFilter == filter,
+                                    onClick = { viewModel.selectCategory(filter) },
+                                    label = { Text(filter.label) }
+                                )
+                            }
+                        }
+                    }
+                    SelectionContainer(modifier = Modifier.weight(1f)) {
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
@@ -483,6 +504,7 @@ fun LogViewerScreen(
                             Icon(Icons.Default.KeyboardArrowDown, "Bottom")
                         }
                     }
+                    }
                 }
             }
 
@@ -520,7 +542,7 @@ fun LogViewerScreen(
             viewModel.clearLogFile(context)
         },
         title = "⚠️ 警告",
-        text = "🤔 确认清空当前日志文件？此操作无法撤销。",
+        text = if (uiState.isUnifiedLog) "确认清空全部日志及各分类日志？备份目录会保留。" else "确认清空当前日志文件？此操作无法撤销。",
         icon = Icons.Default.CleaningServices,
         iconTint = MaterialTheme.colorScheme.error,
         confirmText = "确认清空",
