@@ -471,7 +471,8 @@ fun LogViewerScreen(
                                 line = viewModel.getLineContent(index),
                                 searchQuery = state.searchQuery,
                                 fontSize = currentFontSize,
-                                textColor = MaterialTheme.colorScheme.onBackground
+                                textColor = MaterialTheme.colorScheme.onBackground,
+                                hideTag = state.isUnifiedLog && state.categoryFilter != LogCategoryFilter.ALL
                             )
                         }
                     }
@@ -552,57 +553,81 @@ fun LogViewerScreen(
 }
 
 
+private val LOG_LINE_REGEX = Regex("^\\d+日\\s+(\\d{2}:\\d{2}:\\d{2})(?:\\.\\d+)?\\s*(?:\\[([^\\]]+)\\]:?\\s*)?(.*)$")
+
 @Composable
-fun LogLineItem(line: String, searchQuery: String, fontSize: TextUnit, textColor: Color) {
-    // 获取高亮颜色
+fun LogLineItem(
+    line: String,
+    searchQuery: String,
+    fontSize: TextUnit,
+    textColor: Color,
+    hideTag: Boolean = false
+) {
     val highlightColor = MaterialTheme.colorScheme.tertiary
     val onHighlightColor = MaterialTheme.colorScheme.onTertiary
+    val timeColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val tagColor = MaterialTheme.colorScheme.primary
+    val errorColor = MaterialTheme.colorScheme.error
+    val warnColor = Color(0xFFB26A00)
+    val okColor = Color(0xFF1B7F3A)
 
-    // 🔥 优化点：使用 remember 缓存计算结果
-    // 只有当 line 或 searchQuery 变化时，才会重新执行 block 里的计算逻辑
-    val annotatedString = remember(line, searchQuery, highlightColor, onHighlightColor) {
-        if (searchQuery.isNotEmpty()) {
-            buildAnnotatedString {
-                val lowerLine = line.lowercase()
-                val lowerQuery = searchQuery.lowercase()
-                var startIndex = 0
-                // 安全限制：防止极长行导致的死循环或超时
-                val maxSearchLength = 2000
-                val safeLineLength = line.length.coerceAtMost(maxSearchLength)
+    val annotatedString = remember(line, searchQuery, hideTag, highlightColor, onHighlightColor, textColor) {
+        val m = LOG_LINE_REGEX.matchEntire(line)
+        val timeText = m?.groupValues?.getOrNull(1).orEmpty()
+        val tagText = m?.groupValues?.getOrNull(2).orEmpty()
+        val bodyText = if (m != null) m.groupValues[3] else line
 
-                while (true) {
-                    val index = lowerLine.indexOf(lowerQuery, startIndex)
-                    if (index == -1 || index >= safeLineLength) {
-                        append(line.substring(startIndex))
-                        break
-                    }
-                    // 添加普通文本
-                    append(line.substring(startIndex, index))
-                    // 添加高亮文本
-                    withStyle(style = SpanStyle(background = highlightColor, color = onHighlightColor)) {
-                        append(line.substring(index, index + searchQuery.length))
-                    }
-                    startIndex = index + searchQuery.length
+        val bodyColor = when {
+            bodyText.contains("❌") || bodyText.contains("失败") || bodyText.contains("Exception") -> errorColor
+            bodyText.contains("⚠️") || bodyText.contains("跳过") -> warnColor
+            bodyText.contains("✅") || bodyText.contains("🎉") -> okColor
+            else -> textColor
+        }
+
+        buildAnnotatedString {
+            if (timeText.isNotEmpty()) {
+                withStyle(SpanStyle(color = timeColor, fontSize = fontSize * 0.88f)) {
+                    append(timeText)
+                    append(" ")
                 }
             }
-        } else {
-            // 如果没有搜索，直接返回普通 AnnotatedString，开销极小
-            // 注意：这里不用 buildAnnotatedString { append(line) }
-            // 而是直接用 AnnotatedString(line) 构造，省去 Builder 开销
-            AnnotatedString(line)
+            if (tagText.isNotEmpty() && !hideTag) {
+                withStyle(SpanStyle(color = tagColor, fontSize = fontSize * 0.88f)) {
+                    append("[")
+                    append(tagText)
+                    append("] ")
+                }
+            }
+            if (searchQuery.isNotEmpty()) {
+                val lowerBody = bodyText.lowercase()
+                val lowerQuery = searchQuery.lowercase()
+                var startIndex = 0
+                val safeLen = bodyText.length.coerceAtMost(2000)
+                while (true) {
+                    val idx = lowerBody.indexOf(lowerQuery, startIndex)
+                    if (idx == -1 || idx >= safeLen) {
+                        withStyle(SpanStyle(color = bodyColor)) { append(bodyText.substring(startIndex)) }
+                        break
+                    }
+                    withStyle(SpanStyle(color = bodyColor)) { append(bodyText.substring(startIndex, idx)) }
+                    withStyle(SpanStyle(background = highlightColor, color = onHighlightColor)) {
+                        append(bodyText.substring(idx, idx + searchQuery.length))
+                    }
+                    startIndex = idx + searchQuery.length
+                }
+            } else {
+                withStyle(SpanStyle(color = bodyColor)) { append(bodyText) }
+            }
         }
     }
 
     Text(
         text = annotatedString,
-        color = textColor,
         fontSize = fontSize,
-        style = MaterialTheme.typography.bodyMedium.copy(
-            lineHeight = fontSize * 1.2f
-        ),
+        lineHeight = fontSize * 1.38f,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 0.dp) // 减少不必要的 padding
+            .padding(vertical = 3.dp)
     )
 }
 

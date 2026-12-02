@@ -217,9 +217,9 @@ class LogViewerViewModel(application: Application) : AndroidViewModel(applicatio
 
     private fun matchesCategory(line: String, category: LogCategoryFilter): Boolean = when (category) {
         LogCategoryFilter.ALL -> true
-        LogCategoryFilter.COIN -> line.contains("[CoinTask]") || line.contains("淘金币")
-        LogCategoryFilter.FARM -> line.contains("[FarmTask]") || line.contains("芭芭农场") || line.contains("农场")
-        LogCategoryFilter.D11 -> line.contains("[D11Task]") || line.contains("双11")
+        LogCategoryFilter.COIN -> line.contains("[CoinTask]")
+        LogCategoryFilter.FARM -> line.contains("[FarmTask]")
+        LogCategoryFilter.D11 -> line.contains("[D11Task]")
         LogCategoryFilter.ERROR -> line.contains("❌") || line.contains("⚠️") ||
             line.contains("失败") || line.contains("Exception") || line.contains("Error")
     }

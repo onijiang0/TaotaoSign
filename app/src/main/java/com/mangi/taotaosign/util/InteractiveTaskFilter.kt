@@ -59,7 +59,7 @@ object InteractiveTaskFilter {
         assetsMode: String = ""
     ): Boolean {
         // 1. 资产模式明确要求购买
-        if (assetsMode.equals(MODE_PURCHASE, ignoreCase = true)) return true
+        if (taskType.equals("task_jump", ignoreCase = true) && actionType.equals("VISIT", ignoreCase = true) && assetsMode.equals(MODE_PURCHASE, ignoreCase = true)) return true
 
         val text = "$title $desc"
 
@@ -86,7 +86,7 @@ object InteractiveTaskFilter {
         desc: String = "",
         assetsMode: String = ""
     ): String {
-        if (assetsMode.equals(MODE_PURCHASE, ignoreCase = true)) return "assetsMode=PURCHASE"
+        if (actionType.equals("VISIT", ignoreCase = true) && assetsMode.equals(MODE_PURCHASE, ignoreCase = true)) return "VISIT + PURCHASE"
         val text = "$title $desc"
         val phrase = CLICK_PRODUCT_PHRASES.firstOrNull { text.contains(it) }
         if (phrase != null) return "文案含「$phrase」"
