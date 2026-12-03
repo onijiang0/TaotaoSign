@@ -95,6 +95,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
@@ -470,19 +471,19 @@ fun LogViewerScreen(
                     }
                     SelectionContainer(modifier = Modifier.weight(1f).pointerInput(state.isUnifiedLog, state.categoryFilter) {
                         awaitEachGesture {
-                            awaitFirstDown(requireUnconsumed = false)
+                            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                             var horizontal = 0f
                             var vertical = 0f
                             var swiping = false
                             var pinching = false
                             var cancelled = false
                             do {
-                                val event = awaitPointerEvent()
-                                if (event.changes.any { it.isConsumed }) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                if (!swiping && !pinching && event.changes.any { it.isConsumed }) {
                                     cancelled = true
                                     break
                                 }
-                                if (event.changes.count { it.pressed } > 1) pinching = true
+                                if (!swiping && event.changes.count { it.pressed } > 1) pinching = true
                                 if (pinching) {
                                     val zoom = event.calculateZoom()
                                     if (zoom != 1f) {
@@ -500,7 +501,7 @@ fun LogViewerScreen(
                                     if (swiping) event.changes.forEach { it.consume() }
                                 }
                             } while (event.changes.any { it.pressed })
-                            if (!cancelled && swiping && !pinching && kotlin.math.abs(horizontal) >= 56.dp.toPx()) {
+                            if (!cancelled && swiping && !pinching && kotlin.math.abs(horizontal) >= 32.dp.toPx()) {
                                 val step = if (horizontal < 0) 1 else -1
                                 LogCategoryFilter.entries.getOrNull(state.categoryFilter.ordinal + step)
                                     ?.let(viewModel::selectCategory)

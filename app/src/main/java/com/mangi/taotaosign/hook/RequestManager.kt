@@ -35,10 +35,12 @@ object RequestManager {
      * 核心执行函数 (内联优化)
      * 流程：离线检查 -> 获取 Bridge -> 执行请求 -> 结果校验 -> 错误计数/重置
      */
-    private inline fun executeRpc(methodLog: String?, block: (RpcBridge) -> String?): String {
+    private inline fun executeRpc(entity: RpcEntity, block: (RpcBridge) -> String?): String {
         if (isCircuitOpen()) return ""
         // 1. 【前置检查】offline 表示上游要求暂停写请求，这里拦截一次并计一次失败，
         //    但不再无条件重置——否则熔断状态会被任何一次请求立刻抹掉，等于熔断不存在。
+        val methodLog = entity.requestMethod
+        entity.responseRetCode = null
         if (ApplicationHook.offline) {
             Log.debug(TAG, "offline 状态，拦截请求: $methodLog")
             handleFailure(methodLog ?: "offline", "offline 状态拦截")
@@ -68,9 +70,9 @@ object RequestManager {
         //    mtop 失败时仍会返回非空 body（ret 里是 FAIL_*），旧逻辑只看"是否为空"，
         //    导致失败被当成成功 → errorCount 永远归零 → 熔断实际失效。
         if (result.isNullOrBlank() || isMtopFailure(result)) {
-            val code = extractRetCode(result)
+            val code = entity.responseRetCode?.takeIf { it.isNotBlank() } ?: extractRetCode(result)
             if (result.isNullOrBlank() || isNetworkRetCode(code)) {
-                // 请求没离开客户端（ANDROID_SYS_NETWORK_* / body 为空）：网络问题，不计业务失败
+                // 空响应或网络错误不提供业务结果，单独记录。
                 handleNetworkFailure(methodLog ?: "Unknown", "retCode=$code")
             } else {
                 handleFailure(methodLog ?: "Unknown", "ret=FAIL")
@@ -168,21 +170,21 @@ object RequestManager {
             version = version,
             needEcode = needEcode
         )
-        return executeRpc(method) { bridge ->
+        return executeRpc(entity) { bridge ->
             bridge.requestString(entity, tryCount, retryInterval)
         }
     }
 
     @JvmStatic
     fun requestString(rpcEntity: RpcEntity): String {
-        return executeRpc(rpcEntity.requestMethod) { bridge ->
+        return executeRpc(rpcEntity) { bridge ->
             bridge.requestString(rpcEntity, 2, 1000)
         }
     }
 
     @JvmStatic
     fun requestString(rpcEntity: RpcEntity, tryCount: Int, retryInterval: Int): String {
-        return executeRpc(rpcEntity.requestMethod) { bridge ->
+        return executeRpc(rpcEntity) { bridge ->
             bridge.requestString(rpcEntity, tryCount, retryInterval)
         }
     }
@@ -191,7 +193,7 @@ object RequestManager {
     fun requestString(method: String?, data: String?): String {
         if (method == null) return ""
         val entity = RpcEntity(requestMethod = method, requestData = data ?: "{}")
-        return executeRpc(method) { bridge ->
+        return executeRpc(entity) { bridge ->
             bridge.requestString(entity, 2, 1000)
         }
     }
@@ -200,7 +202,7 @@ object RequestManager {
     fun requestString(method: String?, data: String?, relation: String?): String {
         if (method == null) return ""
         val entity = RpcEntity(requestMethod = method, requestData = data ?: "{}", requestRelation = relation)
-        return executeRpc(method) { bridge ->
+        return executeRpc(entity) { bridge ->
             bridge.requestString(entity, 2, 1000)
         }
     }
@@ -215,7 +217,7 @@ object RequestManager {
     ): String {
         if (method == null) return ""
         val entity = RpcEntity(requestMethod = method, requestData = data ?: "{}", appName = appName, methodName = methodName, facadeName = facadeName)
-        return executeRpc(method) { bridge ->
+        return executeRpc(entity) { bridge ->
             bridge.requestString(entity, 2, 1000)
         }
     }
@@ -224,7 +226,7 @@ object RequestManager {
     fun requestString(method: String?, data: String?, tryCount: Int, retryInterval: Int): String {
         if (method == null) return ""
         val entity = RpcEntity(requestMethod = method, requestData = data ?: "{}")
-        return executeRpc(method) { bridge ->
+        return executeRpc(entity) { bridge ->
             bridge.requestString(entity, tryCount, retryInterval)
         }
     }
@@ -239,7 +241,7 @@ object RequestManager {
     ): String {
         if (method == null) return ""
         val entity = RpcEntity(requestMethod = method, requestData = data ?: "{}", requestRelation = relation)
-        return executeRpc(method) { bridge ->
+        return executeRpc(entity) { bridge ->
             bridge.requestString(entity, tryCount, retryInterval)
         }
     }

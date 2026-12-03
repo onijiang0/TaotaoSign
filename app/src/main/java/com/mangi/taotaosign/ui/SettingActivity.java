@@ -99,11 +99,10 @@ public class SettingActivity extends BaseActivity {
             ViewPager2 viewPager = findViewById(R.id.view_pager_content);
             ContentPagerAdapter contentAdapter = new ContentPagerAdapter(getSupportFragmentManager(), getLifecycle(), modelConfigMap);
             viewPager.setAdapter(contentAdapter);
-            viewPager.setUserInputEnabled(false);// 禁止用户手动滑动
             viewPager.registerOnPageChangeCallback(new ViewPager2.OnPageChangeCallback() {
                 @Override
                 public void onPageSelected(int position) {
-                    recyclerTabList.smoothScrollToPosition(position);
+                    recyclerTabList.scrollToPosition(position);
                     tabAdapter.setSelectedPosition(position);
                 }
             });

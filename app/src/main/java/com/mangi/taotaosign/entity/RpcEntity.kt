@@ -28,6 +28,7 @@ class RpcEntity @JvmOverloads constructor(
     var responseObject: Any? = null
     @Volatile
     var responseString: String? = null
+    var responseRetCode: String? = null
 
     /**
      * 设置响应结果并标记请求已完成。

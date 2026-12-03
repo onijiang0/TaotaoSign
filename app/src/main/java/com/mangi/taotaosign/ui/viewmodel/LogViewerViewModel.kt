@@ -379,7 +379,12 @@ class LogViewerViewModel(application: Application) : AndroidViewModel(applicatio
             val newOffsets = mutableListOf<Long>()
             val readBuffer = ByteArray(8192) // 8KB 缓冲区
 
-            synchronized(localRaf) {
+            val previousLineMayHaveChanged = synchronized(localRaf) {
+                val startsNewLine = startPosition == 0L || run {
+                    localRaf.seek(startPosition - 1)
+                    localRaf.read() == '\n'.code
+                }
+                if (startsNewLine) newOffsets.add(startPosition)
                 localRaf.seek(startPosition)
                 var currentOffset = startPosition
                 // ✅ 读取新增的内容，找到所有换行符位置
@@ -401,19 +406,17 @@ class LogViewerViewModel(application: Application) : AndroidViewModel(applicatio
                         }
                     }
                 }
+                !startsNewLine
             }
-            
-            if (newOffsets.isNotEmpty()) {
-                // ✅ 先更新文件大小,再修改列表
-                lastKnownFileSize.set(currentFileSize)
-                synchronized(allLineOffsets) {
-                    allLineOffsets.addAll(newOffsets)
-                    while (allLineOffsets.size > maxLines) {
-                        allLineOffsets.removeAt(0)
-                    }
-                }
-                refreshList()
+
+            lastKnownFileSize.set(currentFileSize)
+            synchronized(allLineOffsets) {
+                if (previousLineMayHaveChanged) allLineOffsets.lastOrNull()?.let { lineCache.remove(it) }
+                allLineOffsets.addAll(newOffsets)
+                val excess = allLineOffsets.size - maxLines
+                if (excess > 0) allLineOffsets.subList(0, excess).clear()
             }
+            refreshList()
         } catch (e: CancellationException) {
             // ✅ 协程取消异常不记录日志，直接静默处理
             // 这是正常的协程生命周期管理，不需要打印错误

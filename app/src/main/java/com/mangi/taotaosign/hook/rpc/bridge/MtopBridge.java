@@ -115,7 +115,7 @@ public class MtopBridge implements RpcBridge {
                     Log.record(TAG, "[Mtop状态] " + api + " 第" + (i + 1) + "/" + maxTries + "次 "
                             + MtopStatusDiagnostics.describe(resp, ret, raw));
                 }
-                String body = raw instanceof byte[] ? new String((byte[]) raw) : String.valueOf(raw);
+                String body = raw instanceof byte[] ? new String((byte[]) raw) : raw == null ? "" : raw.toString();
 
                 // 请求明确没离开客户端（ANDROID_SYS_NETWORK_*）：只读接口可以安全重试。
                 if (MtopAttemptPolicy.retryable(mutating, retCode, raw) && i < maxTries - 1) {
@@ -124,6 +124,7 @@ public class MtopBridge implements RpcBridge {
                     continue;
                 }
 
+                rpcEntity.setResponseRetCode(retCode);
                 if (retS != null && retS.contains("SUCCESS")) {
                     rpcEntity.setResponseObject(resp, body);
                     return rpcEntity;

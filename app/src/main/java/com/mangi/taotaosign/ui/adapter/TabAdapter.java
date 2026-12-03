@@ -54,7 +54,6 @@ public class TabAdapter extends RecyclerView.Adapter<TabAdapter.ViewHolder> {
         holder.itemView.setOnClickListener(v -> {
             if (position != selectedPosition) {
                 listener.onTabClick(position);
-                setSelectedPosition(position);
             }
         });
     }
@@ -65,6 +64,7 @@ public class TabAdapter extends RecyclerView.Adapter<TabAdapter.ViewHolder> {
     }
 
     public void setSelectedPosition(int position) {
+        if (selectedPosition == position) return;
         int oldPosition = selectedPosition;
         selectedPosition = position;
         notifyItemChanged(oldPosition);
