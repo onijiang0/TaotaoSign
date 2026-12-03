@@ -12,7 +12,10 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
@@ -130,6 +133,10 @@ fun LogViewerScreen(
     val currentFontSize = floatValue.sp
 
     val listState = rememberLazyListState()
+    val categoryListState = rememberLazyListState()
+    LaunchedEffect(state.categoryFilter) {
+        categoryListState.animateScrollToItem(state.categoryFilter.ordinal)
+    }
     val scope = rememberCoroutineScope()
 
     // 菜单显示状态
@@ -419,11 +426,7 @@ fun LogViewerScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .background(MaterialTheme.colorScheme.background)
-                .pointerInput(Unit) {
-                    detectTransformGestures { _, _, zoom, _ ->
-                        if (zoom != 1f) viewModel.scaleFontSize(zoom)
-                    }
-                }
+
         ) {
             if (state.isLoading && state.mappingList.isEmpty()) {
                 Column(
@@ -433,7 +436,7 @@ fun LogViewerScreen(
                     CircularProgressIndicator()
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        "Loading...",
+                        "正在读取日志…",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onBackground
                     )
@@ -442,6 +445,7 @@ fun LogViewerScreen(
                 Column(modifier = Modifier.fillMaxSize()) {
                     if (state.isUnifiedLog) {
                         LazyRow(
+                            state = categoryListState,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp, vertical = 4.dp),
@@ -456,7 +460,53 @@ fun LogViewerScreen(
                             }
                         }
                     }
-                    SelectionContainer(modifier = Modifier.weight(1f)) {
+                    if (state.totalCount == 0 && !state.isSearching) {
+                        Text(
+                            text = if (state.searchQuery.isNotBlank() || state.categoryFilter != LogCategoryFilter.ALL)
+                                "没有匹配的日志" else "暂无日志",
+                            modifier = Modifier.align(Alignment.CenterHorizontally).padding(24.dp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    SelectionContainer(modifier = Modifier.weight(1f).pointerInput(state.isUnifiedLog, state.categoryFilter) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false)
+                            var horizontal = 0f
+                            var vertical = 0f
+                            var swiping = false
+                            var pinching = false
+                            var cancelled = false
+                            do {
+                                val event = awaitPointerEvent()
+                                if (event.changes.any { it.isConsumed }) {
+                                    cancelled = true
+                                    break
+                                }
+                                if (event.changes.count { it.pressed } > 1) pinching = true
+                                if (pinching) {
+                                    val zoom = event.calculateZoom()
+                                    if (zoom != 1f) {
+                                        viewModel.scaleFontSize(zoom)
+                                        event.changes.forEach { it.consume() }
+                                    }
+                                } else if (state.isUnifiedLog) {
+                                    val pan = event.calculatePan()
+                                    horizontal += pan.x
+                                    vertical += pan.y
+                                    if (!swiping && kotlin.math.abs(vertical) > viewConfiguration.touchSlop &&
+                                        kotlin.math.abs(vertical) >= kotlin.math.abs(horizontal)) break
+                                    if (kotlin.math.abs(horizontal) > viewConfiguration.touchSlop &&
+                                        kotlin.math.abs(horizontal) > kotlin.math.abs(vertical)) swiping = true
+                                    if (swiping) event.changes.forEach { it.consume() }
+                                }
+                            } while (event.changes.any { it.pressed })
+                            if (!cancelled && swiping && !pinching && kotlin.math.abs(horizontal) >= 56.dp.toPx()) {
+                                val step = if (horizontal < 0) 1 else -1
+                                LogCategoryFilter.entries.getOrNull(state.categoryFilter.ordinal + step)
+                                    ?.let(viewModel::selectCategory)
+                            }
+                        }
+                    }) {
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
@@ -468,11 +518,11 @@ fun LogViewerScreen(
                             contentType = { 1 } // 🔥 显式指定 contentType，帮助 Compose 复用节点
                         ) { index ->
                             LogLineItem(
-                                line = viewModel.getLineContent(index),
+                                line = remember(index, state.contentRevision) { viewModel.getLineContent(index) },
                                 searchQuery = state.searchQuery,
                                 fontSize = currentFontSize,
                                 textColor = MaterialTheme.colorScheme.onBackground,
-                                hideTag = state.isUnifiedLog && state.categoryFilter != LogCategoryFilter.ALL
+                                hideTag = state.isUnifiedLog && state.categoryFilter in setOf(LogCategoryFilter.COIN, LogCategoryFilter.FARM, LogCategoryFilter.D11)
                             )
                         }
                     }
@@ -571,7 +621,8 @@ fun LogLineItem(
     val warnColor = Color(0xFFB26A00)
     val okColor = Color(0xFF1B7F3A)
 
-    val annotatedString = remember(line, searchQuery, hideTag, highlightColor, onHighlightColor, textColor) {
+    val query = searchQuery.trim()
+    val annotatedString = remember(line, query, hideTag, highlightColor, onHighlightColor, textColor, timeColor, tagColor, errorColor, fontSize) {
         val m = LOG_LINE_REGEX.matchEntire(line)
         val timeText = m?.groupValues?.getOrNull(1).orEmpty()
         val tagText = m?.groupValues?.getOrNull(2).orEmpty()
@@ -598,22 +649,20 @@ fun LogLineItem(
                     append("] ")
                 }
             }
-            if (searchQuery.isNotEmpty()) {
-                val lowerBody = bodyText.lowercase()
-                val lowerQuery = searchQuery.lowercase()
+            if (query.isNotEmpty()) {
                 var startIndex = 0
                 val safeLen = bodyText.length.coerceAtMost(2000)
                 while (true) {
-                    val idx = lowerBody.indexOf(lowerQuery, startIndex)
+                    val idx = bodyText.indexOf(query, startIndex, ignoreCase = true)
                     if (idx == -1 || idx >= safeLen) {
                         withStyle(SpanStyle(color = bodyColor)) { append(bodyText.substring(startIndex)) }
                         break
                     }
                     withStyle(SpanStyle(color = bodyColor)) { append(bodyText.substring(startIndex, idx)) }
                     withStyle(SpanStyle(background = highlightColor, color = onHighlightColor)) {
-                        append(bodyText.substring(idx, idx + searchQuery.length))
+                        append(bodyText.substring(idx, idx + query.length))
                     }
-                    startIndex = idx + searchQuery.length
+                    startIndex = idx + query.length
                 }
             } else {
                 withStyle(SpanStyle(color = bodyColor)) { append(bodyText) }

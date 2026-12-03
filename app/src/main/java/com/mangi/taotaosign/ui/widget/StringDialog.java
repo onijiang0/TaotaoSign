@@ -25,14 +25,17 @@ public class StringDialog {
     private static ModelField<?> modelField;
 
     public static void showEditDialog(Context c, CharSequence title, ModelField<?> modelField) {
-        StringDialog.modelField = modelField;
-        AlertDialog editDialog = getEditDialog(c);
+        showEditDialog(c, title, modelField, () -> {});
+    }
+
+    public static void showEditDialog(Context c, CharSequence title, ModelField<?> modelField, Runnable onSaved) {
+        AlertDialog editDialog = getEditDialog(c, modelField, onSaved);
         editDialog.setTitle(title);
         editDialog.show();
     }
 
 
-    private static AlertDialog getEditDialog(Context c) {
+    private static AlertDialog getEditDialog(Context c, ModelField<?> modelField, Runnable onSaved) {
         EditText edt = new EditText(c);
         AlertDialog editDialog = new MaterialAlertDialogBuilder(c)
                 .setTitle("title")
@@ -55,6 +58,7 @@ public class StringDialog {
                                     } else {
                                         modelField.setConfigValue(text.toString());
                                     }
+                                    onSaved.run();
                                 } catch (Throwable e) {
                                     Log.printStackTrace(e);
                                 }

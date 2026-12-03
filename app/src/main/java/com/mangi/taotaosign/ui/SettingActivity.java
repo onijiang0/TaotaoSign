@@ -85,7 +85,7 @@ public class SettingActivity extends BaseActivity {
     private void initializeTabs() {
         try {
             RecyclerView recyclerTabList = findViewById(R.id.recycler_tab_list);
-            recyclerTabList.setLayoutManager(new LinearLayoutManager(this));
+            recyclerTabList.setLayoutManager(new LinearLayoutManager(this, RecyclerView.HORIZONTAL, false));
             Map<String, ModelConfig> modelConfigMap = ModelTask.getModelConfigMap();
             List<String> tabTitles = new ArrayList<>();
             for (ModelConfig config : modelConfigMap.values()) {

@@ -55,6 +55,7 @@ data class LogUiState(
     val categoryFilter: LogCategoryFilter = LogCategoryFilter.ALL,
     val isUnifiedLog: Boolean = false,
     val totalCount: Int = 0,
+    val contentRevision: Long = 0,
     val autoScroll: Boolean = true
 )
 
@@ -102,9 +103,10 @@ class LogViewerViewModel(application: Application) : AndroidViewModel(applicatio
     @OptIn(FlowPreview::class)
     fun loadLogs(path: String) {
         if (currentFilePath == path && loadJob?.isActive == true) return
+        val changedFile = currentFilePath != path
         currentFilePath = path
         val unified = File(path).name.equals("record.log", ignoreCase = true)
-        _uiState.update { it.copy(isUnifiedLog = unified, categoryFilter = LogCategoryFilter.ALL) }
+        _uiState.update { it.copy(isUnifiedLog = unified, categoryFilter = if (changedFile) LogCategoryFilter.ALL else it.categoryFilter) }
 
         loadJob?.cancel()
         updateJob?.cancel()
@@ -215,18 +217,22 @@ class LogViewerViewModel(application: Application) : AndroidViewModel(applicatio
         searchJob = viewModelScope.launch { refreshList() }
     }
 
+    private val modulePrefix = Regex("""^(?:\d+日\s+\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+)?(?:❌\s+|⚠️\s+)?\[([^\]]+)]""")
+
     private fun matchesCategory(line: String, category: LogCategoryFilter): Boolean = when (category) {
         LogCategoryFilter.ALL -> true
-        LogCategoryFilter.COIN -> line.contains("[CoinTask]")
-        LogCategoryFilter.FARM -> line.contains("[FarmTask]")
-        LogCategoryFilter.D11 -> line.contains("[D11Task]")
+        LogCategoryFilter.COIN -> modulePrefix.find(line)?.groupValues?.get(1) == "CoinTask"
+        LogCategoryFilter.FARM -> modulePrefix.find(line)?.groupValues?.get(1) == "FarmTask"
+        LogCategoryFilter.D11 -> modulePrefix.find(line)?.groupValues?.get(1) == "D11Task"
         LogCategoryFilter.ERROR -> line.contains("❌") || line.contains("⚠️") ||
             line.contains("失败") || line.contains("Exception") || line.contains("Error")
     }
 
     private suspend fun refreshList() {
-        val query = _uiState.value.searchQuery.trim()
-        val category = _uiState.value.categoryFilter
+        val requestedState = _uiState.value
+        val path = currentFilePath
+        val query = requestedState.searchQuery.trim()
+        val category = requestedState.categoryFilter
 
         val resultOffsets = withContext(Dispatchers.IO) {
             synchronized(allLineOffsets) {
@@ -243,6 +249,14 @@ class LogViewerViewModel(application: Application) : AndroidViewModel(applicatio
             }
         }
 
+        withContext(Dispatchers.Main.immediate) {
+            if (path != currentFilePath || requestedState.searchQuery != _uiState.value.searchQuery ||
+                category != _uiState.value.categoryFilter) return@withContext
+            publishOffsets(resultOffsets)
+        }
+    }
+
+    private fun publishOffsets(resultOffsets: List<Long>) {
         displayLineOffsets = resultOffsets
         val newMapping = List(resultOffsets.size) { it }
 
@@ -250,13 +264,14 @@ class LogViewerViewModel(application: Application) : AndroidViewModel(applicatio
             it.copy(
                 mappingList = newMapping,
                 totalCount = resultOffsets.size,
+                contentRevision = it.contentRevision + 1,
                 isLoading = false,
                 isSearching = false
             )
         }
 
         if (_uiState.value.autoScroll && resultOffsets.isNotEmpty()) {
-            _scrollEvent.send(resultOffsets.size - 1)
+            _scrollEvent.trySend(resultOffsets.size - 1)
         }
     }
 

@@ -7,31 +7,18 @@
 
     <include layout="@layout/base_title" />
 
-    <LinearLayout
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/recycler_tab_list"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:clipToPadding="false"
+        android:paddingHorizontal="6dp"
+        android:overScrollMode="never" />
+
+    <androidx.viewpager2.widget.ViewPager2
+        android:id="@+id/view_pager_content"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:orientation="horizontal">
-
-        <!-- 左侧竖向 Tab -->
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/recycler_tab_list"
-            android:layout_width="120dp"
-            android:layout_height="match_parent"
-            android:overScrollMode="always"
-            android:scrollbars="none"
-            android:background="?attr/colorSurface" />
-
-        <!-- 右侧内容区域
-             注意：这里原来有 layout_marginBottom="48dp"，会把底部 48dp 空出来，
-             露出 Activity 默认的白色窗口底色 —— 表现为「设置页最下面的 UI 白了」。
-             去掉这个外边距，让列表一直铺到屏幕底部。 -->
-        <androidx.viewpager2.widget.ViewPager2
-            android:id="@+id/view_pager_content"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:orientation="vertical"
-            android:nestedScrollingEnabled="false"
-            android:overScrollMode="never" />
-    </LinearLayout>
+        android:overScrollMode="never" />
 </LinearLayout>

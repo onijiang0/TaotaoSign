@@ -239,6 +239,14 @@ public class ContentPagerAdapter extends FragmentStateAdapter {
                 fieldView = field.getView(container.getContext());
             }
             if (fieldView != null) {
+                if (fieldView instanceof Button && ("taskExecutionRounds".equals(field.getCode())
+                        || "randomTaskDelayMin".equals(field.getCode()) || "randomTaskDelayMax".equals(field.getCode()))) {
+                    Button valueButton = (Button) fieldView;
+                    Runnable showValue = () -> valueButton.setText(field.getName() + " · " + field.getConfigValue());
+                    showValue.run();
+                    valueButton.setOnClickListener(v -> com.mangi.taotaosign.ui.widget.StringDialog.showEditDialog(
+                            v.getContext(), field.getName(), field, showValue));
+                }
                 applyControlSizing(fieldView);
                 container.addView(fieldView);
                 if ("rawLogNoMask".equals(field.getCode())) {
