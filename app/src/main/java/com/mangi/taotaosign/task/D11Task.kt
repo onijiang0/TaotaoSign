@@ -64,16 +64,6 @@ class D11Task(private val singleTitle: String? = null, private val bound: D11Bou
 
     internal class NoActivity : RunSkipped("双11场景返回空任务列表，本轮无活动")
 
-    private fun confirmedModel(response: String): JSONArray? {
-        val root = try { JSONObject(response) } catch (_: org.json.JSONException) { return null }
-        val ret = root.optJSONArray("ret") ?: return null
-        if (ret.length() == 0 || (0 until ret.length()).any {
-                val code = ret.optString(it).substringBefore("::")
-                code != "SUCCESS"
-            }) return null
-        return root.optJSONObject("data")?.optJSONArray("model")
-    }
-
     private var failures = TaskFailureSummary()
     private fun logD11Error(msg: String, reason: String? = null) {
         if (reason == null) failures.record() else failures.record(reason)
@@ -210,7 +200,7 @@ class D11Task(private val singleTitle: String? = null, private val bound: D11Bou
             version = "1.0",
             needEcode = true
         )
-        val model = confirmedModel(probeResp) ?: error("双11入口查询失败或缺少任务列表")
+        val model = D11Response.confirmedModel(probeResp) ?: error("双11入口查询失败或缺少任务列表")
         if (model.length() > 0) {
             found.add(ENTRY_SCENE_ID)
             for (i in 0 until model.length()) {
@@ -248,13 +238,13 @@ class D11Task(private val singleTitle: String? = null, private val bound: D11Bou
             put("from", "page")
         }
         val resp = RequestManager.requestString("mtop.taobao.pentaprism.scene.query", req.toString(), version = "1.0", needEcode = true)
-        var model = confirmedModel(resp)
+        var model = D11Response.confirmedModel(resp)
         if (model == null) {
             val reqSimple = JSONObject().apply {
                 put("sceneId", sceneId)
                 put("from", "page")
             }
-            model = confirmedModel(RequestManager.requestString("mtop.taobao.pentaprism.scene.query", reqSimple.toString(), version = "1.0", needEcode = true))
+            model = D11Response.confirmedModel(RequestManager.requestString("mtop.taobao.pentaprism.scene.query", reqSimple.toString(), version = "1.0", needEcode = true))
         }
         if (model == null) {
             logD11Error("场景[$sceneId] 查询失败或响应缺少任务列表，无法判断活动状态")
@@ -858,7 +848,7 @@ class D11Task(private val singleTitle: String? = null, private val bound: D11Bou
                 version = "1.0",
                 needEcode = true
             )
-            confirmedModel(resp)?.takeIf { it.length() > 0 }
+            D11Response.confirmedModel(resp)?.takeIf { it.length() > 0 }
         } catch (_: Throwable) {
             null
         }

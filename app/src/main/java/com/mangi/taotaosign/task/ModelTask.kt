@@ -264,6 +264,7 @@ abstract class ModelTask : Model() {
             }
             try {
                 lastRunSkipped = false
+                lastSkipReason = ""
                 lastRunError = null
                 if (isRunning && !force) {
                     Log.record(TAG, "任务 ${getName()} 正在运行，跳过启动")

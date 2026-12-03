@@ -141,7 +141,7 @@ class DebugRpc {
                 val after = if (before != null && loader != null) com.mangi.taotaosign.hook.AccountProbe.consistentUser(loader) else null
                 val safeAccount = before != null && before == after && before == com.mangi.taotaosign.util.maps.UserMap.currentUid && generation == com.mangi.taotaosign.util.maps.UserMap.accountGeneration
                 val result = if (type == "safe_d11_bound_progress" && safeAccount) {
-                    val model = runCatching { JSONObject(response).optJSONObject("data")?.optJSONArray("model") }.getOrNull()
+                    val model = com.mangi.taotaosign.task.D11Response.confirmedModel(response)
                     val rows = (0 until (model?.length() ?: 0)).mapNotNull { i ->
                         val obj = model?.optJSONObject(i) ?: return@mapNotNull null
                         val title = obj.optJSONObject("assets")?.optString("title", "")?.trim().orEmpty()
