@@ -149,6 +149,10 @@ object Log {
     @JvmStatic
     fun capture(msg: String) {
         if (com.mangi.taotaosign.hook.rpc.debug.CoinSensitiveCaptureGuard.shouldSuppress(msg)) return
+        when {
+            msg.startsWith("[SPY-REQ]") -> com.mangi.taotaosign.hook.CaptureSession.countRequest()
+            msg.startsWith("[SPY-RESP]") -> com.mangi.taotaosign.hook.CaptureSession.countResponse()
+        }
         record(msg)
         CAPTURE_LOGGER.info("$DEFAULT_TAG{}", msg)
         try {

@@ -272,31 +272,31 @@ class BaseModel : Model() {
          * 是否开启抓包调试模式
          */
         @Getter
-        val debugMode: BooleanModelField = BooleanModelField("debugMode", "完整抓包", false, "记录脱敏后的请求、响应与页面信息；调试完成后建议关闭。")
+        val debugMode: BooleanModelField = BooleanModelField("debugMode", "本地抓包调试", false, "只在手机内记录脱敏后的请求、响应与页面跳转，不向外部发送。结束时写入本次请求与响应计数，便于核对是否收全；开启后建议重启淘宝再复现。")
 
-        val balanceSample: BooleanModelField = BooleanModelField("balanceSample", "余额字段采样", false, "需同时开启完整抓包；原抓包仍记录脱敏报文，采样仅提取候选数值。不主动运行任务，采样完成后请关闭。")
+        val balanceSample: BooleanModelField = BooleanModelField("balanceSample", "余额字段采样", false, "需同时开启本地抓包调试；仅从脱敏报文里提取候选数值，不主动运行任务。采样完成后请关闭。")
 
 
         /**
          * 是否记录record日志
          */
         @Getter
-        val recordLog: BooleanModelField = BooleanModelField("recordLog", "全部 | 记录record日志", true)
+        val recordLog: BooleanModelField = BooleanModelField("recordLog", "记录运行日志", true, "关闭后统一日志不再记录运行过程，仅保留必要的错误与诊断输出。")
 
         /**
          * 是否显示气泡提示
          */
         @Getter
-        val showToast: BooleanModelField = BooleanModelField("showToast", "气泡提示", true)
+        val showToast: BooleanModelField = BooleanModelField("showToast", "显示屏幕短提示", true, "保存、导出等操作后在屏幕底部短暂显示一行文字，不会进入通知栏。")
 
         @Getter
-        val toastPerfix: StringModelField = StringModelField("toastPerfix", "气泡前缀", null)
+        val toastPerfix: StringModelField = StringModelField("toastPerfix", "短提示前缀", null)
 
         /**
          * 气泡提示的纵向偏移量
          */
         @Getter
-        val toastOffsetY: IntegerModelField = IntegerModelField("toastOffsetY", "气泡纵向偏移", 99)
+        val toastOffsetY: IntegerModelField = IntegerModelField("toastOffsetY", "短提示纵向位置", 99)
 
         /**
          * 只显示中文并设置时区
@@ -333,7 +333,7 @@ class BaseModel : Model() {
         )
 
         @Getter
-        val sendHookData: BooleanModelField = BooleanModelField("sendHookData", "转发 ARiver 调试数据", false, "需同时开启完整抓包和 ARiver 桥接调试；修改后需重启淘宝。")
+        val sendHookData: BooleanModelField = BooleanModelField("sendHookData", "转发调试数据到外部地址", false, "把调试数据发给下方你自己搭建的接收端，不属于本地抓包；需同时开启本地抓包调试和 ARiver 桥接调试，修改后重启淘宝。")
 
         @Getter
         val sendHookDataUrl: StringModelField = StringModelField("sendHookDataUrl", "Hook数据转发地址", "http://127.0.0.1:9527/hook")
