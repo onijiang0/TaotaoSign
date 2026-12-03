@@ -114,6 +114,10 @@ class D11Task(private val singleTitle: String? = null, private val bound: D11Bou
     }
 
     override suspend fun runSuspend() {
+        if (!D11Season.isOpen()) {
+            logD11(D11Season.OUTSIDE_WINDOW)
+            return
+        }
         failures = TaskFailureSummary()
         logD11("🔥 双11活动任务流程启动")
 

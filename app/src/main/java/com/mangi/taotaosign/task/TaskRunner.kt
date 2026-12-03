@@ -158,7 +158,12 @@ class CoroutineTaskRunner(allModels: List<Model>) {
         val roundStartTime = System.currentTimeMillis()
 
         // 1. 筛选本轮可用任务
+        val d11Open = D11Season.isOpen()
         val enabledTasks = taskList.filter { task ->
+            if (task.isEnable && task is D11Task && !d11Open) {
+                Log.record(TAG, D11Season.OUTSIDE_WINDOW)
+                return@filter false
+            }
             task.isEnable && !CustomSettings.isOnceDailyBlackListed(task.getName(), status)
         }
 

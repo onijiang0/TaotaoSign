@@ -115,6 +115,10 @@ class DebugRpc {
                 return
             }
             if (type == "safe_d11_progress" || type == "safe_d11_bound_progress") {
+                if (!com.mangi.taotaosign.task.D11Season.isOpen()) {
+                    onSafeResult?.invoke(com.mangi.taotaosign.task.D11Season.OUTSIDE_WINDOW)
+                    return
+                }
                 if (method != "mtop.taobao.pentaprism.scene.query" || data == null || !data.matches(Regex("[0-9]{1,12}"))) {
                     Log.record(TAG, "双11只读查询参数无效")
                     onSafeResult?.invoke("查询失败：参数无效")
