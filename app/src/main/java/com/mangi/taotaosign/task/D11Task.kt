@@ -45,11 +45,8 @@ class D11Task(private val singleTitle: String? = null, private val bound: D11Bou
         /** 网关入口场景，仅用于探活与场景发现，不作为具体任务场景写死 */
         const val ENTRY_SCENE_ID = "8917"
 
-        /** 探活完全失败时的兜底场景（历史已知的上线场景） */
-        private val KNOWN_SCENE_FALLBACK = listOf("8917", "8912", "100260")
-
         val d11Query = BooleanModelField("d11_query", "查询双11活动", true, "关闭执行时，此开关控制是否仅查询；开启执行时会自动查询。")
-        val d11Do = BooleanModelField("d11_do", "执行双11任务", true, "开启后会先查询，再执行活动任务；关闭后不会执行或领取奖励。")
+        val d11Do = BooleanModelField("d11_do", "执行双11任务", false, "开启后会先查询，再执行活动任务；关闭后不会执行或领取奖励。")
         val d11TaskBrowse = BooleanModelField("d11_task_browse", "商品与店铺浏览类", true)
         val d11TaskJump = BooleanModelField("d11_task_jump", "端内跳转其他应用类(逛庄园/农场等)", true)
         val d11TaskExternal = BooleanModelField("d11_task_external", "外部App跳转类(快手/头条等做不了默认关)", false)
@@ -68,6 +65,8 @@ class D11Task(private val singleTitle: String? = null, private val bound: D11Bou
         Log.d11(TAG, "❌ $msg")
         Log.error(TAG, msg)
     }
+
+    override fun isEnabledByDefault(): Boolean = false
 
     override fun getName(): String = "双11限时活动"
     override fun getGroup(): ModelGroup = ModelGroup.D11
@@ -133,7 +132,7 @@ class D11Task(private val singleTitle: String? = null, private val bound: D11Bou
         }
 
         // 铁律 1：严禁写死场景 id。
-        // 优先从入口 scene 的响应里动态发现真实的下挂场景；探活失败时才回落到历史已知场景兜底。
+        // 优先从入口 scene 的响应里动态发现真实的下挂场景；探活失败时结束本轮。
         val scenes = if (!singleItem && probeScene.value) {
             discoverScenes()
         } else {
@@ -170,7 +169,7 @@ class D11Task(private val singleTitle: String? = null, private val bound: D11Bou
 
     /**
      * 动态发现双11相关场景 id（铁律 1）。
-     * 通过入口场景网关响应的 sceneId / action 中的 sceneId 参数采集，采集失败才使用兜底白名单。
+     * 通过入口场景网关响应的 sceneId / action 中的 sceneId 参数采集，入口有有效列表时保留入口。
      */
     private fun discoverScenes(): List<String> {
         val found = LinkedHashSet<String>()
@@ -190,7 +189,8 @@ class D11Task(private val singleTitle: String? = null, private val bound: D11Bou
                 JSONObject(probeResp).optJSONObject("data")?.optJSONArray("model")
             } catch (_: Throwable) { null }
 
-            if (model != null) {
+            if (model != null && model.length() > 0) {
+                found.add(ENTRY_SCENE_ID)
                 for (i in 0 until model.length()) {
                     val item = try { model.getJSONObject(i) } catch (_: Throwable) { continue }
                     val assets = item.optJSONObject("assets")
@@ -207,9 +207,7 @@ class D11Task(private val singleTitle: String? = null, private val bound: D11Bou
                         Regex("""[?&#]sceneId=(\d+)""").findAll(action).forEach { m ->
                             m.groupValues.getOrNull(1)?.takeIf { it.isNotBlank() }?.let { found.add(it) }
                         }
-                        Regex("""[?&#]activityId=(\d+)""").findAll(action).forEach { m ->
-                            m.groupValues.getOrNull(1)?.takeIf { it.isNotBlank() }?.let { found.add(it) }
-                        }
+
                     }
                 }
             }
@@ -217,16 +215,8 @@ class D11Task(private val singleTitle: String? = null, private val bound: D11Bou
             logD11Warn("动态采集场景 id 失败: ${e.message}")
         }
 
-        if (found.isEmpty()) {
-            logD11Warn("未从网关响应中发现新场景，回落到历史已知场景 (${KNOWN_SCENE_FALLBACK.joinToString(", ")})")
-            found.addAll(KNOWN_SCENE_FALLBACK)
-        } else {
-            // 动态发现的场景优先，同时保留已知核心场景（入口页可能不下发它们）
-            val dynamic = found.toList()
-            found.clear()
-            found.addAll(dynamic + KNOWN_SCENE_FALLBACK.filter { it !in dynamic })
-            logD11("🔎 动态发现场景: ${dynamic.joinToString(", ")}")
-        }
+        if (found.isEmpty()) logD11Warn("入口未返回可用列表，本轮结束")
+        else logD11("🔎 动态发现场景: ${found.joinToString(", ")}")
 
         return found.toList()
     }

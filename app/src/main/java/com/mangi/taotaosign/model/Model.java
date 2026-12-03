@@ -29,7 +29,11 @@ public abstract class Model {
 
     public Model() {
         // 桃桃签核心任务与调度模块默认全部启用
-        this.enableField = new BooleanModelField("enable", getEnableFieldName(), true);
+        this.enableField = new BooleanModelField("enable", getEnableFieldName(), isEnabledByDefault());
+    }
+
+    protected boolean isEnabledByDefault() {
+        return true;
     }
 
     public String getEnableFieldName() {

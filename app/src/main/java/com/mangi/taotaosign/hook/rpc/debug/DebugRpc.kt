@@ -119,6 +119,10 @@ class DebugRpc {
                     onSafeResult?.invoke(com.mangi.taotaosign.task.D11Season.OUTSIDE_WINDOW)
                     return
                 }
+                if (com.mangi.taotaosign.model.Model.getModel(com.mangi.taotaosign.task.D11Task::class.java)?.isEnable != true) {
+                    onSafeResult?.invoke("双11总开关已关闭，已跳过查询")
+                    return
+                }
                 if (method != "mtop.taobao.pentaprism.scene.query" || data == null || !data.matches(Regex("[0-9]{1,12}"))) {
                     Log.record(TAG, "双11只读查询参数无效")
                     onSafeResult?.invoke("查询失败：参数无效")
