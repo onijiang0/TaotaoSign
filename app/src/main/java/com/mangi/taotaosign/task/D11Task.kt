@@ -62,7 +62,7 @@ class D11Task(private val singleTitle: String? = null, private val bound: D11Bou
         private fun logD11Warn(msg: String) = Log.d11(TAG, "⚠️ $msg")
     }
 
-    internal class NoActivity : Exception("双11场景返回空任务列表，本轮无活动")
+    internal class NoActivity : RunSkipped("双11场景返回空任务列表，本轮无活动")
 
     private fun confirmedModel(response: String): JSONArray? {
         val root = try { JSONObject(response) } catch (_: org.json.JSONException) { return null }
@@ -126,22 +126,24 @@ class D11Task(private val singleTitle: String? = null, private val bound: D11Bou
         return f
     }
 
-    override suspend fun runSuspend() {
-        if (!D11Season.isOpen()) {
-            logD11(D11Season.OUTSIDE_WINDOW)
-            return
+    override fun enabledForRun(): Boolean {
+        val reason = when {
+            !D11Season.isOpen() -> D11Season.OUTSIDE_WINDOW
+            com.mangi.taotaosign.model.Model.getModel(D11Task::class.java)?.isEnable != true -> "双11总开关已关闭，已跳过"
+            !hasEnabledOperation() -> NO_OPERATIONS
+            singleItem && !d11Do.value -> "双11仅盘点，已跳过单项执行"
+            else -> return true
         }
+        throw RunSkipped(reason)
+    }
+
+    override suspend fun runSuspend() {
         failures = TaskFailureSummary()
         logD11("🔥 双11活动任务流程启动")
 
         if (!boundSessionValid()) {
             logD11Error("单项任务账号状态已变化或不可验证，请重新查询")
             failures.throwIfFailed()
-            return
-        }
-
-        if (!hasEnabledOperation()) {
-            logD11(NO_OPERATIONS)
             return
         }
 
@@ -159,12 +161,16 @@ class D11Task(private val singleTitle: String? = null, private val bound: D11Bou
         logD11("🎯 本轮待处理场景: ${scenes.joinToString(", ")}")
 
         var emptyScenes = 0
+        var protectedScenes = 0
         for (sceneId in scenes) {
             if (RequestManager.isCircuitOpen()) break
             // 遵循金手指铁律：单场景受拒只影响自身，绝不因此中断其他场景
             val rkeyScene = "d11::scene_reject::$sceneId"
-            if (Status.hasFlagToday(rkeyScene)) {
-                logD11("场景[$sceneId] 今日已被服务端拒绝过，跳过")
+            val rejected = Status.readFlagToday(rkeyScene)
+            if (rejected != false) {
+                val reason = if (rejected == true) "已有当日拒绝标记" else "无法读取当日状态"
+                logD11("场景[$sceneId] $reason，已跳过")
+                protectedScenes++
                 continue
             }
             try {
@@ -181,6 +187,9 @@ class D11Task(private val singleTitle: String? = null, private val bound: D11Bou
         currentCoroutineContext().ensureActive()
         failures.throwIfFailed()
         if (emptyScenes == scenes.size) throw NoActivity()
+        if (emptyScenes + protectedScenes == scenes.size) {
+            throw RunSkipped("双11本轮无可处理场景：空列表 $emptyScenes，状态保护 $protectedScenes")
+        }
         logD11("✅ 双11活动任务流程结束，实际奖励以淘宝活动明细为准")
     }
 

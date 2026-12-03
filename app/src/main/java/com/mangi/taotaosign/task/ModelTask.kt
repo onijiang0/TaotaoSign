@@ -40,7 +40,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * @author TaoTaoSign Team
  */
 abstract class ModelTask : Model() {
-    internal enum class StartResult { COMPLETED, NO_ACTIVITY, DISABLED, CONDITIONS_UNMET, ALREADY_RUNNING, CANCELLED, FAILED }
+    internal enum class StartResult { COMPLETED, SKIPPED, DISABLED, CONDITIONS_UNMET, ALREADY_RUNNING, CANCELLED, FAILED }
     /** 任务协程作用域 */
     private var taskScope: CoroutineScope? = null
     
@@ -151,12 +151,19 @@ abstract class ModelTask : Model() {
      * 最终调用的run方法
      * 子类不应该直接覆盖此方法
      */
+    internal open fun enabledForRun(): Boolean = isEnable()
+
+    internal open class RunSkipped(val reason: String) : Exception(reason)
+
+    internal var lastSkipReason: String = ""
+        private set
+
     suspend fun run() {
         try {
             val uid = com.mangi.taotaosign.util.maps.UserMap.getCurrentUserId()
             com.mangi.taotaosign.data.Config.load(uid)
         } catch (_: Throwable) {}
-        if (!isEnable()) {
+        if (!enabledForRun()) {
             com.mangi.taotaosign.util.Log.record("任务[${getName()}]已被用户关闭(enable=false)，跳过执行")
             return
         }
@@ -283,9 +290,10 @@ abstract class ModelTask : Model() {
                     setStatusTextExec(getName())
                     executeMultiRoundTask(rounds)
                     StartResult.COMPLETED
-                } catch (_: D11Task.NoActivity) {
+                } catch (e: RunSkipped) {
                     lastRunSkipped = true
-                    StartResult.NO_ACTIVITY
+                    lastSkipReason = e.reason
+                    StartResult.SKIPPED
                 } catch (e: CancellationException) {
                     // 协程取消属于正常控制流程（如停止任务/切换用户），不视为错误
                     Log.record(TAG, "任务被取消: ${getName()}")
@@ -342,7 +350,7 @@ abstract class ModelTask : Model() {
         try {
             run()
             stats.recordTaskEnd("${getName()}-Round$round", true)
-        } catch (e: D11Task.NoActivity) {
+        } catch (e: RunSkipped) {
             stats.recordSkipped("${getName()}-Round$round")
             throw e
         } catch (e: CancellationException) {

@@ -95,11 +95,6 @@ object ManualTask {
         }
     }
 
-    private suspend fun D11Task.runEnabledManual() {
-        enableField.setObjectValue(true)
-        run()
-    }
-
     private suspend fun executeReserved(tasks: List<CustomTask>, bound: D11BoundTask?) {
         var failed = false
         try {
@@ -111,22 +106,6 @@ object ManualTask {
                         TaskRunState.setIfRunning(task.name, "FAILED", "Request failure circuit open")
                         break
                     }
-                    val isD11 = task in setOf(CustomTask.D11_TASK, CustomTask.D11_SINGLE_GOODS,
-                        CustomTask.D11_SINGLE_WANDER, CustomTask.D11_SINGLE_SELECTED)
-                    if (isD11) {
-                        val reason = when {
-                            !com.mangi.taotaosign.task.D11Season.isOpen() -> com.mangi.taotaosign.task.D11Season.OUTSIDE_WINDOW
-                            com.mangi.taotaosign.model.Model.getModel(D11Task::class.java)?.isEnable != true -> "双11总开关已关闭，已跳过"
-                            !D11Task.hasEnabledOperation() -> D11Task.NO_OPERATIONS
-                            task != CustomTask.D11_TASK && !D11Task.d11Do.value -> "双11仅盘点，已跳过单项执行"
-                            else -> null
-                        }
-                        if (reason != null) {
-                            TaskRunState.set(task.name, "IDLE", reason)
-                            Log.record(TAG, reason)
-                            continue
-                        }
-                    }
                     TaskRunState.set(task.name, "RUNNING", "Running: ${task.displayName}")
                     try {
                         when (task) {
@@ -134,10 +113,10 @@ object ManualTask {
                             CustomTask.FARM_NOVEL -> FarmTask().execNovelTask()
                             CustomTask.FARM_TASK -> FarmTask().run()
                             CustomTask.COIN_TASK -> CoinTask().run()
-                            CustomTask.D11_TASK -> D11Task().runEnabledManual()
-                            CustomTask.D11_SINGLE_GOODS -> D11Task(singleTitle = "好物沉浸看", bound = requireNotNull(bound)).runEnabledManual()
-                            CustomTask.D11_SINGLE_WANDER -> D11Task(singleTitle = "好物随心逛", bound = requireNotNull(bound)).runEnabledManual()
-                            CustomTask.D11_SINGLE_SELECTED -> D11Task(singleTitle = requireNotNull(bound).title, bound = bound).runEnabledManual()
+                            CustomTask.D11_TASK -> D11Task().run()
+                            CustomTask.D11_SINGLE_GOODS -> D11Task(singleTitle = "好物沉浸看", bound = requireNotNull(bound)).run()
+                            CustomTask.D11_SINGLE_WANDER -> D11Task(singleTitle = "好物随心逛", bound = requireNotNull(bound)).run()
+                            CustomTask.D11_SINGLE_SELECTED -> D11Task(singleTitle = requireNotNull(bound).title, bound = bound).run()
                             CustomTask.COIN_SINGLE_SELECTED -> SelectedActivityRunner.run("coin", requireNotNull(bound))
                             CustomTask.FARM_SINGLE_SELECTED -> SelectedActivityRunner.run("farm", requireNotNull(bound))
                             CustomTask.ALL_TASKS -> error("ALL_TASKS must use TaskRunnerAdapter")
@@ -150,7 +129,7 @@ object ManualTask {
                         }
                         TaskRunState.set(task.name, "IDLE", "Finished: ${task.displayName}")
                         Log.record(TAG, "Finished: ${task.displayName}")
-                    } catch (e: D11Task.NoActivity) {
+                    } catch (e: com.mangi.taotaosign.task.ModelTask.RunSkipped) {
                         TaskRunState.set(task.name, "IDLE", e.message.orEmpty())
                         Log.record(TAG, e.message.orEmpty())
                     } catch (e: CancellationException) {
