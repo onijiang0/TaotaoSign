@@ -40,7 +40,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * @author TaoTaoSign Team
  */
 abstract class ModelTask : Model() {
-    internal enum class StartResult { COMPLETED, DISABLED, CONDITIONS_UNMET, ALREADY_RUNNING, CANCELLED, FAILED }
+    internal enum class StartResult { COMPLETED, NO_ACTIVITY, DISABLED, CONDITIONS_UNMET, ALREADY_RUNNING, CANCELLED, FAILED }
     /** 任务协程作用域 */
     private var taskScope: CoroutineScope? = null
     
@@ -283,6 +283,9 @@ abstract class ModelTask : Model() {
                     setStatusTextExec(getName())
                     executeMultiRoundTask(rounds)
                     StartResult.COMPLETED
+                } catch (_: D11Task.NoActivity) {
+                    lastRunSkipped = true
+                    StartResult.NO_ACTIVITY
                 } catch (e: CancellationException) {
                     // 协程取消属于正常控制流程（如停止任务/切换用户），不视为错误
                     Log.record(TAG, "任务被取消: ${getName()}")
@@ -339,6 +342,9 @@ abstract class ModelTask : Model() {
         try {
             run()
             stats.recordTaskEnd("${getName()}-Round$round", true)
+        } catch (e: D11Task.NoActivity) {
+            stats.recordSkipped("${getName()}-Round$round")
+            throw e
         } catch (e: CancellationException) {
             // 本轮被取消，记录为跳过而非失败
             stats.recordSkipped("${getName()}-Round$round")

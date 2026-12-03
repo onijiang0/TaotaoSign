@@ -326,6 +326,11 @@ class CoroutineTaskRunner(allModels: List<Model>) {
             // join() 不会抛任务内异常（已在 ModelTask 内吞掉），必须读任务自身状态，
             // 否则"被跳过"和"内部全失败"都会被记成成功。
             when (result) {
+                ModelTask.StartResult.NO_ACTIVITY -> {
+                    skippedCount.incrementAndGet()
+                    TaskRunState.set(stateId, "IDLE", "无活动，已跳过")
+                    Log.record(TAG, "跳过: $taskId (无活动)")
+                }
                 ModelTask.StartResult.DISABLED -> {
                     skippedCount.incrementAndGet()
                     TaskRunState.set(stateId, "IDLE", "Task disabled")

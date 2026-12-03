@@ -59,6 +59,18 @@ class D11Task(private val singleTitle: String? = null, private val bound: D11Bou
         private fun logD11Warn(msg: String) = Log.d11(TAG, "⚠️ $msg")
     }
 
+    internal class NoActivity : Exception("双11场景返回空任务列表，本轮无活动")
+
+    private fun confirmedModel(response: String): JSONArray? {
+        val root = try { JSONObject(response) } catch (_: org.json.JSONException) { return null }
+        val ret = root.optJSONArray("ret") ?: return null
+        if (ret.length() == 0 || (0 until ret.length()).any {
+                val code = ret.optString(it).substringBefore("::")
+                code != "SUCCESS"
+            }) return null
+        return root.optJSONObject("data")?.optJSONArray("model")
+    }
+
     private var failures = TaskFailureSummary()
     private fun logD11Error(msg: String, reason: String? = null) {
         if (reason == null) failures.record() else failures.record(reason)
@@ -140,11 +152,11 @@ class D11Task(private val singleTitle: String? = null, private val bound: D11Bou
         }
 
         if (scenes.isEmpty()) {
-            logD11("未发现任何可用的双11活动场景，本轮跳过")
-            return
+            throw NoActivity()
         }
         logD11("🎯 本轮待处理场景: ${scenes.joinToString(", ")}")
 
+        var emptyScenes = 0
         for (sceneId in scenes) {
             if (RequestManager.isCircuitOpen()) break
             // 遵循金手指铁律：单场景受拒只影响自身，绝不因此中断其他场景
@@ -155,6 +167,8 @@ class D11Task(private val singleTitle: String? = null, private val bound: D11Bou
             }
             try {
                 processScene(sceneId)
+            } catch (_: NoActivity) {
+                emptyScenes++
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
@@ -164,6 +178,7 @@ class D11Task(private val singleTitle: String? = null, private val bound: D11Bou
 
         currentCoroutineContext().ensureActive()
         failures.throwIfFailed()
+        if (emptyScenes == scenes.size) throw NoActivity()
         logD11("✅ 双11活动任务流程结束，实际奖励以淘宝活动明细为准")
     }
 
@@ -174,49 +189,42 @@ class D11Task(private val singleTitle: String? = null, private val bound: D11Bou
     private fun discoverScenes(): List<String> {
         val found = LinkedHashSet<String>()
 
-        try {
-            val probeReq = JSONObject().apply {
-                put("sceneId", ENTRY_SCENE_ID)
-                put("from", "page")
-            }
-            val probeResp = RequestManager.requestString(
-                "mtop.taobao.pentaprism.scene.query",
-                probeReq.toString(),
-                version = "1.0",
-                needEcode = true
-            )
-            val model = try {
-                JSONObject(probeResp).optJSONObject("data")?.optJSONArray("model")
-            } catch (_: Throwable) { null }
+        val probeReq = JSONObject().apply {
+            put("sceneId", ENTRY_SCENE_ID)
+            put("from", "page")
+        }
+        val probeResp = RequestManager.requestString(
+            "mtop.taobao.pentaprism.scene.query",
+            probeReq.toString(),
+            version = "1.0",
+            needEcode = true
+        )
+        val model = confirmedModel(probeResp) ?: error("双11入口查询失败或缺少任务列表")
+        if (model.length() > 0) {
+            found.add(ENTRY_SCENE_ID)
+            for (i in 0 until model.length()) {
+                val item = try { model.getJSONObject(i) } catch (_: Throwable) { continue }
+                val assets = item.optJSONObject("assets")
+                val params = item.optJSONObject("taskParams")
 
-            if (model != null && model.length() > 0) {
-                found.add(ENTRY_SCENE_ID)
-                for (i in 0 until model.length()) {
-                    val item = try { model.getJSONObject(i) } catch (_: Throwable) { continue }
-                    val assets = item.optJSONObject("assets")
-                    val params = item.optJSONObject("taskParams")
+                // 1) 直接挂在 taskParams / assets.extra 上的 sceneId
+                params?.optString("sceneId", "")?.takeIf { it.isNotBlank() }?.let { found.add(it) }
+                assets?.optJSONObject("extra")?.optString("sceneId", "")
+                    ?.takeIf { it.isNotBlank() }?.let { found.add(it) }
 
-                    // 1) 直接挂在 taskParams / assets.extra 上的 sceneId
-                    params?.optString("sceneId", "")?.takeIf { it.isNotBlank() }?.let { found.add(it) }
-                    assets?.optJSONObject("extra")?.optString("sceneId", "")
-                        ?.takeIf { it.isNotBlank() }?.let { found.add(it) }
-
-                    // 2) 从 action URL 的查询串里抠 sceneId=xxxx
-                    val action = assets?.optString("action", "") ?: ""
-                    if (action.isNotBlank()) {
-                        Regex("""[?&#]sceneId=(\d+)""").findAll(action).forEach { m ->
-                            m.groupValues.getOrNull(1)?.takeIf { it.isNotBlank() }?.let { found.add(it) }
-                        }
-
+                // 2) 从 action URL 的查询串里抠 sceneId=xxxx
+                val action = assets?.optString("action", "") ?: ""
+                if (action.isNotBlank()) {
+                    Regex("""[?&#]sceneId=(\d+)""").findAll(action).forEach { m ->
+                        m.groupValues.getOrNull(1)?.takeIf { it.isNotBlank() }?.let { found.add(it) }
                     }
+
                 }
             }
-        } catch (e: Throwable) {
-            logD11Warn("动态采集场景 id 失败: ${e.message}")
         }
 
-        if (found.isEmpty()) logD11Warn("入口未返回可用列表，本轮结束")
-        else logD11("🔎 动态发现场景: ${found.joinToString(", ")}")
+
+        if (found.isNotEmpty()) logD11("🔎 动态发现场景: ${found.joinToString(", ")}")
 
         return found.toList()
     }
@@ -228,21 +236,21 @@ class D11Task(private val singleTitle: String? = null, private val bound: D11Bou
             put("subBizCode", "town")
             put("from", "page")
         }
-        var resp = RequestManager.requestString("mtop.taobao.pentaprism.scene.query", req.toString(), version = "1.0", needEcode = true)
-        if (!resp.contains("SUCCESS") || !resp.contains("model")) {
+        val resp = RequestManager.requestString("mtop.taobao.pentaprism.scene.query", req.toString(), version = "1.0", needEcode = true)
+        var model = confirmedModel(resp)
+        if (model == null) {
             val reqSimple = JSONObject().apply {
                 put("sceneId", sceneId)
                 put("from", "page")
             }
-            resp = RequestManager.requestString("mtop.taobao.pentaprism.scene.query", reqSimple.toString(), version = "1.0", needEcode = true)
+            model = confirmedModel(RequestManager.requestString("mtop.taobao.pentaprism.scene.query", reqSimple.toString(), version = "1.0", needEcode = true))
         }
-        if (!resp.contains("SUCCESS") || !resp.contains("model")) {
+        if (model == null) {
             logD11Error("场景[$sceneId] 查询失败或响应缺少任务列表，无法判断活动状态")
             return
         }
 
-        val data = JSONObject(resp).optJSONObject("data") ?: run { logD11Error("场景[$sceneId] 响应缺少数据"); return }
-        val model = data.optJSONArray("model") ?: run { logD11Error("场景[$sceneId] 响应缺少任务列表"); return }
+        if (!singleItem && model.length() == 0) throw NoActivity()
 
         val selectedIndex = if (singleItem) {
             val titles = (0 until model.length()).map { model.optJSONObject(it)?.optJSONObject("assets")?.optString("title", "")?.trim().orEmpty() }
@@ -812,7 +820,10 @@ class D11Task(private val singleTitle: String? = null, private val bound: D11Bou
             // 「已达标的档位」误判为未达标，导致 10/20/50 这类累计档位永远领不到。
             // 这里先重新拉一次最新场景数据，再基于最新进度领奖。
             if (!RequestManager.isCircuitOpen()) {
-                val latest = refreshSceneModel(sceneId) ?: model
+                val latest = refreshSceneModel(sceneId) ?: run {
+                    logD11Warn("场景[$sceneId] 最新进度未确认，本轮跳过领奖")
+                    return
+                }
                 if (!RequestManager.isCircuitOpen()) claimSceneAwards(sceneId, latest)
             }
         }
@@ -820,7 +831,7 @@ class D11Task(private val singleTitle: String? = null, private val bound: D11Bou
 
     /**
      * 重新拉取指定场景的最新 model（用于领奖前刷新进度与档位状态）。
-     * 失败时返回 null，由调用方退回旧快照（宁可少领也不误领）。
+     * 回执未确认时返回 null。
      */
     private fun refreshSceneModel(sceneId: String): JSONArray? {
         return try {
@@ -836,8 +847,7 @@ class D11Task(private val singleTitle: String? = null, private val bound: D11Bou
                 version = "1.0",
                 needEcode = true
             )
-            val data = try { JSONObject(resp).optJSONObject("data") } catch (_: Throwable) { null }
-            data?.optJSONArray("model")?.takeIf { it.length() > 0 }
+            confirmedModel(resp)?.takeIf { it.length() > 0 }
         } catch (_: Throwable) {
             null
         }

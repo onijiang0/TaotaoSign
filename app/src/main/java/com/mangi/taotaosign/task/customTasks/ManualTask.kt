@@ -149,6 +149,9 @@ object ManualTask {
                         }
                         TaskRunState.set(task.name, "IDLE", "Finished: ${task.displayName}")
                         Log.record(TAG, "Finished: ${task.displayName}")
+                    } catch (e: D11Task.NoActivity) {
+                        TaskRunState.set(task.name, "IDLE", e.message.orEmpty())
+                        Log.record(TAG, e.message.orEmpty())
                     } catch (e: CancellationException) {
                         TaskRunState.set(task.name, "FAILED", "Task cancelled")
                         throw e
