@@ -160,8 +160,8 @@ class CoroutineTaskRunner(allModels: List<Model>) {
         // 1. 筛选本轮可用任务
         val d11Open = D11Season.isOpen()
         val enabledTasks = taskList.filter { task ->
-            if (task.isEnable && task is D11Task && !d11Open) {
-                Log.record(TAG, D11Season.OUTSIDE_WINDOW)
+            if (task.isEnable && task is D11Task && (!d11Open || !D11Task.hasEnabledOperation())) {
+                Log.record(TAG, if (!d11Open) D11Season.OUTSIDE_WINDOW else D11Task.NO_OPERATIONS)
                 return@filter false
             }
             task.isEnable && !CustomSettings.isOnceDailyBlackListed(task.getName(), status)

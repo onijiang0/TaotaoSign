@@ -117,6 +117,7 @@ object ManualTask {
                         val reason = when {
                             !com.mangi.taotaosign.task.D11Season.isOpen() -> com.mangi.taotaosign.task.D11Season.OUTSIDE_WINDOW
                             com.mangi.taotaosign.model.Model.getModel(D11Task::class.java)?.isEnable != true -> "双11总开关已关闭，已跳过"
+                            !D11Task.hasEnabledOperation() -> D11Task.NO_OPERATIONS
                             task != CustomTask.D11_TASK && !D11Task.d11Do.value -> "双11仅盘点，已跳过单项执行"
                             else -> null
                         }

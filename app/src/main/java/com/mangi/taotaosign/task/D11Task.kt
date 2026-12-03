@@ -45,7 +45,7 @@ class D11Task(private val singleTitle: String? = null, private val bound: D11Bou
         /** 网关入口场景，仅用于探活与场景发现，不作为具体任务场景写死 */
         const val ENTRY_SCENE_ID = "8917"
 
-        val d11Query = BooleanModelField("d11_query", "查询双11活动", true, "关闭执行时，此开关控制是否仅查询；开启执行时会自动查询。")
+        val d11Query = BooleanModelField("d11_query", "自动盘点双11活动", true, "开启后可仅盘点；开启执行时会自动盘点。手动查询进度独立可用。")
         val d11Do = BooleanModelField("d11_do", "执行双11任务", false, "开启后会先查询，再执行活动任务；关闭后不会执行或领取奖励。")
         val d11TaskBrowse = BooleanModelField("d11_task_browse", "商品与店铺浏览类", true)
         val d11TaskJump = BooleanModelField("d11_task_jump", "端内跳转其他应用类(逛庄园/农场等)", true)
@@ -54,6 +54,9 @@ class D11Task(private val singleTitle: String? = null, private val bound: D11Bou
         val d11TaskShare = BooleanModelField("d11_task_share", "分享助力类(做不了默认关)", false)
         val d11TaskGame = BooleanModelField("d11_task_game", "游戏互动类(做不了默认关)", false)
         val probeScene = BooleanModelField("probe_scene", "双11手动多场景探测", false)
+
+        const val NO_OPERATIONS = "双11自动盘点和执行均已关闭，已跳过"
+        fun hasEnabledOperation() = d11Query.value || d11Do.value
 
         private fun logD11(msg: String) = Log.d11(TAG, msg)
         private fun logD11Warn(msg: String) = Log.d11(TAG, "⚠️ $msg")
@@ -74,8 +77,7 @@ class D11Task(private val singleTitle: String? = null, private val bound: D11Bou
     private var failures = TaskFailureSummary()
     private fun logD11Error(msg: String, reason: String? = null) {
         if (reason == null) failures.record() else failures.record(reason)
-        Log.d11(TAG, "❌ $msg")
-        Log.error(TAG, msg)
+        Log.d11Error(TAG, msg)
     }
 
     override fun isEnabledByDefault(): Boolean = false
@@ -138,8 +140,8 @@ class D11Task(private val singleTitle: String? = null, private val bound: D11Bou
             return
         }
 
-        if (!d11Query.value && !d11Do.value) {
-            logD11("双11任务总开关已关闭，跳过")
+        if (!hasEnabledOperation()) {
+            logD11(NO_OPERATIONS)
             return
         }
 

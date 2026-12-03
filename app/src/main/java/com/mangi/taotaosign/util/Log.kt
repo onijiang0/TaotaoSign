@@ -103,6 +103,15 @@ object Log {
         d11("[$tag]: $msg")
     }
 
+    fun d11Error(tag: String, msg: String) {
+        val detail = if (com.mangi.taotaosign.hook.rpc.debug.CoinSensitiveCaptureGuard.shouldSuppressError(tag, msg))
+            "只读查询异常，详情已隐藏" else msg.removePrefix("❌").trimStart()
+        val line = "[$tag]: ❌ $detail"
+        record(line)
+        D11_LOGGER.error("$DEFAULT_TAG{}", line)
+        ERROR_LOGGER.error("$DEFAULT_TAG{}", line)
+    }
+
     @JvmStatic
     fun other(msg: String) {
         record(msg)
