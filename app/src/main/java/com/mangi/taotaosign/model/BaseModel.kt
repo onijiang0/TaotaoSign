@@ -272,7 +272,7 @@ class BaseModel : Model() {
          * 是否开启抓包调试模式
          */
         @Getter
-        val debugMode: BooleanModelField = BooleanModelField("debugMode", "本地抓包调试", false, "只在手机内记录脱敏后的请求、响应与页面跳转，不向外部发送。结束时写入本次请求与响应计数，便于核对是否收全；开启后建议重启淘宝再复现。")
+        val debugMode: BooleanModelField = BooleanModelField("debugMode", "本地抓包调试", false, "保存设置后，在「日志」查看抓包文件中已记录的请求和响应数量。外部转发由独立开关控制。")
 
         val balanceSample: BooleanModelField = BooleanModelField("balanceSample", "余额字段采样", false, "需同时开启本地抓包调试；仅从脱敏报文里提取候选数值，不主动运行任务。采样完成后请关闭。")
 

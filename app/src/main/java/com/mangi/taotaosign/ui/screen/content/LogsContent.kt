@@ -17,6 +17,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import java.io.File
+import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import com.mangi.taotaosign.util.Files
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -25,10 +31,37 @@ import com.mangi.taotaosign.ui.MainActivity
 import com.mangi.taotaosign.ui.compose.CommonAlertDialog
 import com.mangi.taotaosign.ui.screen.components.SettingsItem
 
+private val captureHeader = Regex("""^\d{2}日 \d{2}:\d{2}:\d{2}\.\d+ \[SPY-(REQ|RESP)] """)
+
+private fun captureFileSummary(file: File): String {
+    return try {
+        var requests = 0
+        var responses = 0
+        file.bufferedReader().useLines { lines ->
+            for (line in lines) {
+                when (captureHeader.find(line)?.groupValues?.get(1)) {
+                    "REQ" -> requests++
+                    "RESP" -> responses++
+                }
+            }
+        }
+        "当前日志文件 · 已记录请求 $requests 条，响应 $responses 条"
+    } catch (e: IOException) {
+        if (file.parentFile?.canRead() == true && !file.exists()) "尚无抓包文件" else "抓包日志读取失败"
+    } catch (e: SecurityException) {
+        "无权读取抓包日志"
+    }
+}
+
 @Composable
 fun LogsContent(
     onEvent: (MainActivity.MainUiEvent) -> Unit
 ) {
+    val captureSummary by produceState("正在核对抓包文件…") {
+        value = withContext(Dispatchers.IO) {
+            captureFileSummary(File(Files.LOG_DIR, Files.getLogFile("capture")))
+        }
+    }
     var showClearDialog by remember { mutableStateOf(false) }
 
     Column(
@@ -52,7 +85,7 @@ fun LogsContent(
 
         SettingsItem(
             title = "SPY 抓包日志",
-            subtitle = "独立查看完整抓包报文，避免刷屏日常日志",
+            subtitle = captureSummary,
             icon = Icons.Rounded.History,
             onClick = { onEvent(MainActivity.MainUiEvent.OpenCaptureLog) }
         )
