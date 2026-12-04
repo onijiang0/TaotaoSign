@@ -49,7 +49,7 @@ public class TabAdapter extends RecyclerView.Adapter<TabAdapter.ViewHolder> {
             holder.itemView.findViewById(R.id.indicator_bar).setBackgroundColor(MaterialColors.getColor(holder.itemView, androidx.appcompat.R.attr.colorPrimary));
         } else {
 //            holder.itemView.setBackgroundResource(R.drawable.tab_background);
-            holder.textView.setTextColor(MaterialColors.getColor(holder.itemView, com.google.android.material.R.attr.colorOnSurfaceVariant));
+            holder.textView.setTextColor(MaterialColors.getColor(holder.itemView, androidx.appcompat.R.attr.colorOnSurfaceVariant));
             holder.itemView.findViewById(R.id.indicator_bar).setBackgroundResource(android.R.color.transparent);
         }
         
