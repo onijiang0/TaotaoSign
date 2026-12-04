@@ -36,18 +36,20 @@ public class TabAdapter extends RecyclerView.Adapter<TabAdapter.ViewHolder> {
 
     @Override
     public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
-        holder.itemView.setSelected(selectedPosition == position);
+        boolean selected = selectedPosition == position;
+        holder.itemView.setSelected(selected);
+        holder.textView.setTypeface(null, selected ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
         holder.textView.setText(titles.get(position));
         holder.textView.setTextColor(MaterialColors.getColor(holder.itemView, com.google.android.material.R.attr.colorOnSurface));
         
         // 设置背景资源
         if (selectedPosition == position) {
 //            holder.itemView.setBackgroundResource(R.drawable.tab_selected_background);
-            holder.textView.setTextColor(MaterialColors.getColor(holder.itemView, com.google.android.material.R.attr.colorOnSecondaryContainer));
+            holder.textView.setTextColor(MaterialColors.getColor(holder.itemView, com.google.android.material.R.attr.colorPrimary));
             holder.itemView.findViewById(R.id.indicator_bar).setBackgroundColor(MaterialColors.getColor(holder.itemView, androidx.appcompat.R.attr.colorPrimary));
         } else {
 //            holder.itemView.setBackgroundResource(R.drawable.tab_background);
-            holder.textView.setTextColor(MaterialColors.getColor(holder.itemView, com.google.android.material.R.attr.colorOnSurface));
+            holder.textView.setTextColor(MaterialColors.getColor(holder.itemView, com.google.android.material.R.attr.colorOnSurfaceVariant));
             holder.itemView.findViewById(R.id.indicator_bar).setBackgroundResource(android.R.color.transparent);
         }
         

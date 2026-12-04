@@ -239,6 +239,7 @@ public class ContentPagerAdapter extends FragmentStateAdapter {
                 fieldView = field.getView(container.getContext());
             }
             if (fieldView != null) {
+                decorateGroup(container, position);
                 if (fieldView instanceof Button && ("taskExecutionRounds".equals(field.getCode())
                         || "randomTaskDelayMin".equals(field.getCode()) || "randomTaskDelayMax".equals(field.getCode()))) {
                     Button valueButton = (Button) fieldView;
@@ -334,13 +335,42 @@ public class ContentPagerAdapter extends FragmentStateAdapter {
             }
         }
 
+        /** 每个字段独立成组：组间留白 + 组内细分割线，避免卡片堆叠。 */
+        private void decorateGroup(ViewGroup container, int position) {
+            float density = container.getResources().getDisplayMetrics().density;
+            ModelField<?> current = visibleFields.get(position);
+            ModelField<?> previous = position > 0 ? visibleFields.get(position - 1) : null;
+            if (previous != null && !majorGroup(previous.getCode()).equals(majorGroup(current.getCode()))) {
+                container.setPadding(0, (int) (14 * density), 0, 0);
+            } else {
+                container.setPadding(0, 0, 0, 0);
+            }
+        }
+
+        private String majorGroup(String code) {
+            if (code == null) return "other";
+            if (code.startsWith("ai")) return "ai";
+            switch (code) {
+                case "autoTasksEnabled": case "autoRunOnHostStart": case "stayAwake":
+                case "taskExecutionRounds": case "randomTaskDelay": case "randomTaskDelayPreset":
+                case "randomTaskDelayMin": case "randomTaskDelayMax": case "enableParallelScheduling":
+                case "parallelLanes": case "modelSleepTime": case "waitWhenException": case "errNotify":
+                case "setMaxErrorCount": return "scheduling";
+                case "enableNotify": case "enableOnGoing": case "showToast": case "toastOffsetY":
+                case "toastPerfix": case "recordLog": case "languageSimplifiedChinese": return "feedback";
+                case "debugMode": case "newRpc": case "balanceSample": case "sendHookData":
+                case "sendHookDataUrl": case "rawLogNoMask": return "diagnostics";
+                default: return "other";
+            }
+        }
+
         private void applyControlSizing(View view) {
             if (view instanceof Switch || view instanceof Button) {
                 TextView control = (TextView) view;
                 float density = view.getResources().getDisplayMetrics().density;
-                control.setMinHeight((int) (48 * density));
+                control.setMinHeight((int) (52 * density));
                 control.setMaxHeight(Integer.MAX_VALUE);
-                control.setPaddingRelative((int) (14 * density), 0, (int) (14 * density), 0);
+                control.setPaddingRelative((int) (18 * density), 0, (int) (8 * density), 0);
             } else if (view instanceof ViewGroup) {
                 ViewGroup group = (ViewGroup) view;
                 for (int i = 0; i < group.getChildCount(); i++) applyControlSizing(group.getChildAt(i));
