@@ -34,4 +34,14 @@ class CoinResponseDiagnosticsTest {
     @Test fun malformedJsonIsNotReportedAsEmptyData() {
         assertTrue(inspect("not-json-secret-token").contains("响应格式无效"))
     }
+
+    @Test fun surfacesSafeNetworkRetCodeOnEmptyResponseWithoutLeakingRawValues() {
+        assertEquals(
+            "无响应（ANDROID_SYS_NETWORK_ERROR）",
+            CoinResponseDiagnostics.describe("", 0, "ANDROID_SYS_NETWORK_ERROR")
+        )
+        val unknown = CoinResponseDiagnostics.describe("", 0, "RAW_SECRET_TOKEN")
+        assertFalse(unknown.contains("RAW_SECRET_TOKEN"))
+        assertEquals("无响应（空内容或 null）", unknown)
+    }
 }

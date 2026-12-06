@@ -115,8 +115,19 @@ class CoinTask : ModelTask() {
     private fun doSign() {
         val today = SimpleDateFormat("yyyy-MM-dd", Locale.CHINA).format(Date())
         val key = "coin::sign::$today"
-        if (Status.hasFlagToday(key)) {
-            logCoin("淘金币今日已签到(跳过)")
+        when (Status.readFlagToday(key)) {
+            true -> {
+                logCoin("淘金币今日已签到(跳过)")
+                return
+            }
+            null -> {
+                logCoinFailure("淘金币签到：本地状态不可读，未发送请求")
+                return
+            }
+            false -> Unit
+        }
+        if (RequestManager.isCircuitOpen()) {
+            logCoinFailure("淘金币签到：请求熔断已打开，未发送请求")
             return
         }
 
@@ -124,7 +135,11 @@ class CoinTask : ModelTask() {
             val account = UserMap.currentUid.orEmpty()
             val journal = ApplicationHook.appContext?.filesDir?.let { PendingSettlementJournal(File(it, "pending-settlements")) }
             if (account.isBlank() || journal == null) {
-                logCoinFailure("淘金币签到无法创建待核实记录，未发送请求")
+                logCoinFailure("淘金币签到：本地状态不可读，无法创建待核实记录")
+                return
+            }
+            if (journal.isPending(account, "coin-sign", "daily", "sign")) {
+                logCoinFailure("淘金币签到：已有签到待核实记录，未重复发送（可在淘宝明细核对后手动解除）")
                 return
             }
             val asac = latestAsac
@@ -132,21 +147,30 @@ class CoinTask : ModelTask() {
             val resp = journal.submitOnce(account, "coin-sign", "daily", "sign") {
                 RequestManager.requestString("mtop.coingame.collect.reward", data, version = "3.0", needEcode = true)
             } ?: run {
-                logCoinFailure("淘金币签到存在待核实记录或存储不可用，未重复发送")
+                logCoinFailure("淘金币签到：已有签到待核实记录或存储不可用，未重复发送")
+                return
+            }
+            if (resp.isBlank() && RequestManager.wasLastRequestUnsentNetworkError()) {
+                journal.resolveForActiveRun(account, "coin-sign", "daily", "sign")
+                logCoinFailure("淘金币签到：网络不可用(${RequestManager.lastResponseRetCode()})，请求未发出")
                 return
             }
             val sJson = try { JSONObject(resp) } catch (_: Throwable) { null }
             val sData = sJson?.optJSONObject("data")
             val isRepeat = resp.contains("repeat") || resp.contains("repeat_sign") || resp.contains("已签到") || resp.contains("ALREADY")
             val isSuccess = isBizSuccess(resp) && !isRepeat
+            val isGatewaySuccessEmptyData = sJson != null && resp.contains("SUCCESS") && (sData == null || sData.length() == 0)
 
             if (isSuccess) {
                 Status.setFlagToday(key)
+                journal.resolveForActiveRun(account, "coin-sign", "daily", "sign")
                 logCoin("✅ 淘金币签到请求成功，$ACTUAL_CREDIT_NOTICE")
             } else if (isRepeat) {
                 Status.setFlagToday(key)
                 journal.resolveForActiveRun(account, "coin-sign", "daily", "sign")
                 logCoin("ℹ️ 淘金币今日已签到过(无需重复签到)")
+            } else if (isGatewaySuccessEmptyData) {
+                logCoinFailure("淘金币签到请求已提交，网关返回成功但业务数据为空，结果待核实（未重复发送）")
             } else {
                 logCoinFailure("淘金币签到未确认: " + (if (resp.length > 80) resp.substring(0, 80) else resp))
             }
@@ -167,13 +191,14 @@ class CoinTask : ModelTask() {
                 if (asac.isNotEmpty()) put("asac", asac)
             }
             var resp = RequestManager.requestString("mtop.coingame.town.task2", reqTown.toString(), version = "1.0", needEcode = true)
+            val primaryRetCode = RequestManager.lastResponseRetCode()
             var data = try { JSONObject(resp).optJSONObject("data") } catch (_: Throwable) { null }
             var model = modelList(data)
-            val primaryStatus = CoinResponseDiagnostics.describe(resp, model.size)
+            val primaryStatus = CoinResponseDiagnostics.describe(resp, model.size, primaryRetCode)
             logCoin("任务列表查询 task2 响应状态：$primaryStatus")
             var fallbackStatus = ""
 
-            if (model.isEmpty()) {
+            if (model.isEmpty() && !RequestManager.isCircuitOpen()) {
                 val reqFallback = JSONObject().apply {
                     put("sceneId", "2141")
                     put("from", "page")
@@ -181,9 +206,10 @@ class CoinTask : ModelTask() {
                     if (asac.isNotEmpty()) put("asac", asac)
                 }
                 resp = RequestManager.requestString("mtop.taobao.pentaprism.scene.query", reqFallback.toString(), version = "1.0", needEcode = true)
+                val fallbackRetCode = RequestManager.lastResponseRetCode()
                 data = try { JSONObject(resp).optJSONObject("data") } catch (_: Throwable) { null }
                 model = modelList(data)
-                fallbackStatus = CoinResponseDiagnostics.describe(resp, model.size)
+                fallbackStatus = CoinResponseDiagnostics.describe(resp, model.size, fallbackRetCode)
                 logCoin("任务列表备用查询响应状态：$fallbackStatus")
             }
 
@@ -407,6 +433,7 @@ class CoinTask : ModelTask() {
                 put("bizCode", "taoCoin")
                 put("subBizCode", "town")
             }
+            if (RequestManager.isCircuitOpen()) return
             val account = UserMap.currentUid.orEmpty()
             val journal = ApplicationHook.appContext?.filesDir?.let { PendingSettlementJournal(File(it, "pending-settlements")) }
             if (account.isBlank() || journal == null) {
@@ -419,6 +446,11 @@ class CoinTask : ModelTask() {
                 RequestManager.requestString("mtop.taobao.pentaprism.scene.award", req.toString(), version = "1.0", needEcode = true)
             } ?: run {
                 logCoinFailure("淘金币领奖[$id] 存在待核实记录或存储不可用，未重复发送")
+                return
+            }
+            if (res.isBlank() && RequestManager.wasLastRequestUnsentNetworkError()) {
+                journal.resolveForActiveRun(account, "coin-award", scene, awardKey)
+                logCoinFailure("淘金币领奖[$id] 网络不可用(${RequestManager.lastResponseRetCode()})，请求未发出")
                 return
             }
             val aJson = try { JSONObject(res) } catch (_: Throwable) { null }
@@ -435,6 +467,7 @@ class CoinTask : ModelTask() {
                 }
                 isBizSuccess(res) -> {
                     Status.setFlagToday(key)
+                    journal.resolveForActiveRun(account, "coin-award", scene, awardKey)
                     logCoin("✅ 淘金币领奖请求成功: $id，$ACTUAL_CREDIT_NOTICE")
                 }
                 res.contains("only_auto_award_allowed") -> {
@@ -653,6 +686,10 @@ class CoinTask : ModelTask() {
                 }
                 if (!sessionValid()) { logCoinFailure("淘宝账号已变化，停止任务"); break }
                 RequestManager.requestString("mtop.taobao.pentaprism.scene.reportClick", clickReq.toString(), version = "1.0", needEcode = true)
+                if (RequestManager.isCircuitOpen()) {
+                    logCoinFailure("淘金币任务[$title] 请求熔断已打开，停止后续步骤")
+                    break
+                }
 
                 // 2. queryItem (官方协议：进入页面打点并获取该轮最新的 implId 与 fromToken)
                 val originQueryId = Regex("""originQueryId=([a-zA-Z0-9]+)""").find(action)?.groupValues?.get(1)
@@ -671,6 +708,11 @@ class CoinTask : ModelTask() {
                 if (!sessionValid()) { logCoinFailure("淘宝账号已变化，停止任务"); break }
                 val qItemResp = RequestManager.requestString("mtop.taobao.pentaprism.scene.queryItem", qItemReq.toString(), version = "1.0", needEcode = true)
                 if (!sessionValid()) { logCoinFailure("淘宝账号已变化，停止处理任务回执"); break }
+                if (qItemResp.isBlank()) {
+                    val code = RequestManager.lastResponseRetCode() ?: "空响应"
+                    logCoinFailure("淘金币任务[$title] 查询任务项无响应($code)，停止后续心跳和结算")
+                    break
+                }
                 val sourceRejected = qItemResp.contains("REQUEST_SOURCE_REJECT", ignoreCase = true)
                 val credentialFailure = AsacManager.isCredentialFailure(qItemResp)
                 if (sourceRejected || credentialFailure) {
@@ -733,7 +775,8 @@ class CoinTask : ModelTask() {
                     break
                 }
                 if (!isBizSuccess(startResp)) {
-                    logCoinFailure("淘金币任务[$title] 开始请求未确认，停止后续心跳和结算")
+                    val reason = if (startResp.isBlank()) "无响应(${RequestManager.lastResponseRetCode() ?: "空响应"})" else "未确认"
+                    logCoinFailure("淘金币任务[$title] 开始请求$reason，停止后续心跳和结算")
                     break
                 }
                 // 开始结算成功后会返回本轮最新的 implId / fromToken，必须用它们去做停留与结算，
@@ -784,19 +827,28 @@ class CoinTask : ModelTask() {
                     delay(5200L)
                 } else {
                     logCoin("淘金币浏览任务[$title] 沉浸浏览中 (15秒)...")
-                    val heartbeatOk = BrowseHeartbeat.sendHeartbeats(
+                    when (BrowseHeartbeat.sendHeartbeatsWithOutcome(
                         durationSec = 15,
                         asac = latestAsac,
                         title = title,
                         bizCode = "coinTown",
                         logger = { logCoin(it) },
                         sessionValid = sessionValid
-                    )
-                    if (!heartbeatOk) {
-                        if (!sessionValid()) { logCoinFailure("淘宝账号已变化，停止任务"); break }
-                        Status.setFlagToday("coin::reject::$id")
-                        logCoinFailure("淘金币任务[$title] 心跳被拒，放弃结算以规避风控")
-                        break
+                    )) {
+                        BrowseHeartbeat.HeartbeatOutcome.OK -> Unit
+                        BrowseHeartbeat.HeartbeatOutcome.SESSION_CHANGED -> {
+                            logCoinFailure("淘宝账号已变化，停止任务")
+                            break
+                        }
+                        BrowseHeartbeat.HeartbeatOutcome.NETWORK_ERROR -> {
+                            logCoinFailure("淘金币任务[$title] 浏览心跳遇到网络异常，本轮放弃结算（未加入今日黑名单）")
+                            break
+                        }
+                        BrowseHeartbeat.HeartbeatOutcome.REJECTED -> {
+                            Status.setFlagToday("coin::reject::$id")
+                            logCoinFailure("淘金币任务[$title] 心跳被拒，放弃结算以规避风控")
+                            break
+                        }
                     }
                 }
 
@@ -898,6 +950,9 @@ class CoinTask : ModelTask() {
                 } else if (isLimit) {
                     Status.setFlagToday(runKey)
                     Status.setFlagToday("coin::done::$id")
+                    if (pendingJournal.resolveForActiveRun(pendingAccount, "coin", sceneId, deliveryId)) {
+                        Status.removeFlagToday(pendingKey)
+                    }
                     logCoin("🎯 任务[$title] 已达今日上限，按完成处理")
                     break
                 } else if (isIdemp) {
@@ -919,7 +974,14 @@ class CoinTask : ModelTask() {
                     }
                     break
                 } else {
-                    logCoinFailure("任务[$title] 结算未确认: $ecMsg")
+                    if (ecMsg.isBlank() && RequestManager.wasLastRequestUnsentNetworkError()) {
+                        if (pendingJournal.resolveForActiveRun(pendingAccount, "coin", sceneId, deliveryId)) {
+                            Status.removeFlagToday(pendingKey)
+                        }
+                        logCoinFailure("任务[$title] 结算请求因网络不可用(${RequestManager.lastResponseRetCode()})未发出")
+                    } else {
+                        logCoinFailure("任务[$title] 结算未确认: $ecMsg")
+                    }
                     break
                 }
 
@@ -953,12 +1015,13 @@ class CoinTask : ModelTask() {
                     if (asac.isNotEmpty()) put("asac", asac)
                 }
                 val resp = RequestManager.requestString("mtop.coingame.town.task2", reqTown.toString(), version = "1.0", needEcode = true)
+                val task2RetCode = RequestManager.lastResponseRetCode()
                 val data = try { JSONObject(resp).optJSONObject("data") } catch (_: Throwable) { null }
                 model = modelList(data)
-                logCoin("累计奖励复查 task2 响应状态：${CoinResponseDiagnostics.describe(resp, model.size)}")
+                logCoin("累计奖励复查 task2 响应状态：${CoinResponseDiagnostics.describe(resp, model.size, task2RetCode)}")
                 logCoin("累计奖励复查：task2 解析到 ${model.size} 项")
 
-                if (model.isEmpty()) {
+                if (model.isEmpty() && !RequestManager.isCircuitOpen()) {
                     val reqFallback = JSONObject().apply {
                         put("sceneId", "2141")
                         put("from", "page")
@@ -966,9 +1029,10 @@ class CoinTask : ModelTask() {
                         if (asac.isNotEmpty()) put("asac", asac)
                     }
                     val respFb = RequestManager.requestString("mtop.taobao.pentaprism.scene.query", reqFallback.toString(), version = "1.0", needEcode = true)
+                    val fbRetCode = RequestManager.lastResponseRetCode()
                     val dataFb = try { JSONObject(respFb).optJSONObject("data") } catch (_: Throwable) { null }
                     model = modelList(dataFb)
-                    logCoin("累计奖励复查备用查询响应状态：${CoinResponseDiagnostics.describe(respFb, model.size)}")
+                    logCoin("累计奖励复查备用查询响应状态：${CoinResponseDiagnostics.describe(respFb, model.size, fbRetCode)}")
                     logCoin("累计奖励复查：备用查询解析到 ${model.size} 项")
                 }
             }
@@ -1065,6 +1129,7 @@ class CoinTask : ModelTask() {
                         val asac = latestAsac
                         if (asac.isNotEmpty()) put("asac", asac)
                     }
+                    if (RequestManager.isCircuitOpen()) break
                     val account = UserMap.currentUid.orEmpty()
                     val journal = ApplicationHook.appContext?.filesDir?.let { PendingSettlementJournal(File(it, "pending-settlements")) }
                     if (account.isBlank() || journal == null) {
@@ -1078,6 +1143,11 @@ class CoinTask : ModelTask() {
                     }
                     if (ares == null) {
                         logCoinFailure("累计奖励第 $awardIdx 档存在待核实记录或存储不可用，未重复发送")
+                        continue
+                    }
+                    if (ares.isBlank() && RequestManager.wasLastRequestUnsentNetworkError()) {
+                        journal.resolveForActiveRun(account, "coin-award", awardScene, awardKey)
+                        logCoinFailure("累计奖励第 $awardIdx 档网络不可用(${RequestManager.lastResponseRetCode()})，请求未发出")
                         continue
                     }
                     val aData = try { JSONObject(ares).optJSONObject("data") } catch (_: Throwable) { null }

@@ -22,9 +22,23 @@ object RequestManager {
 
     // 连续失败计数器
     private val circuit = RequestFailureCircuit()
+    private val lastRetCode = ThreadLocal<String?>()
 
     @JvmStatic
     fun isCircuitOpen(): Boolean = !circuit.allow()
+
+    @JvmStatic
+    fun lastResponseRetCode(): String? = lastRetCode.get()
+
+    /** 仅当请求在客户端侧明确未发出（非超时）时返回 true，可用于安全回滚新建的待核实标记。 */
+    @JvmStatic
+    fun wasLastRequestUnsentNetworkError(): Boolean = isUnsentClientNetworkRetCode(lastRetCode.get())
+
+    internal fun isUnsentClientNetworkRetCode(code: String?): Boolean {
+        return code == "ANDROID_SYS_NETWORK_ERROR" ||
+            code == "ANDROID_SYS_NO_NETWORK" ||
+            code == "FAIL_SYS_NO_NETWORK"
+    }
 
     fun resetOffline() {
         ApplicationHook.offline = false
@@ -36,6 +50,7 @@ object RequestManager {
      * 流程：离线检查 -> 获取 Bridge -> 执行请求 -> 结果校验 -> 错误计数/重置
      */
     private inline fun executeRpc(entity: RpcEntity, block: (RpcBridge) -> String?): String {
+        lastRetCode.set(null)
         if (isCircuitOpen()) return ""
         // 1. 【前置检查】offline 表示上游要求暂停写请求，这里拦截一次并计一次失败，
         //    但不再无条件重置——否则熔断状态会被任何一次请求立刻抹掉，等于熔断不存在。
@@ -71,6 +86,7 @@ object RequestManager {
         //    导致失败被当成成功 → errorCount 永远归零 → 熔断实际失效。
         if (result.isNullOrBlank() || isMtopFailure(result)) {
             val code = entity.responseRetCode?.takeIf { it.isNotBlank() } ?: extractRetCode(result)
+            lastRetCode.set(code)
             if (result.isNullOrBlank() || isNetworkRetCode(code)) {
                 // 空响应或网络错误不提供业务结果，单独记录。
                 handleNetworkFailure(methodLog ?: "Unknown", "retCode=$code")
@@ -79,6 +95,7 @@ object RequestManager {
             }
             return result ?: ""
         }
+        lastRetCode.set(entity.responseRetCode?.takeIf { it.isNotBlank() } ?: extractRetCode(result))
         circuit.success()
         return result
     }

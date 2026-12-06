@@ -92,9 +92,13 @@ class FarmTask : ModelTask() {
     }
 
     private var failures = TaskFailureSummary()
+    private fun isMissActionError(response: JSONObject?): Boolean {
+        val ret = response?.optJSONArray("ret") ?: return false
+        return (0 until ret.length()).any { ret.optString(it).substringBefore("::") == "MISS_ACTION_ERROR" }
+    }
+
     private fun claimFailureReason(response: JSONObject?): String {
-        val ret = response?.optJSONArray("ret")
-        if (ret != null && (0 until ret.length()).any { ret.optString(it).substringBefore("::") == "MISS_ACTION_ERROR" }) {
+        if (isMissActionError(response)) {
             return "服务端未匹配该操作（MISS_ACTION_ERROR）"
         }
         return "领取响应未确认，未标记完成"
@@ -373,6 +377,7 @@ class FarmTask : ModelTask() {
                     put("asac", asac)
                     put("params", signParams)
                 }
+                if (RequestManager.isCircuitOpen()) return
                 val account = UserMap.currentUid.orEmpty()
                 val journal = ApplicationHook.appContext?.filesDir?.let { PendingSettlementJournal(File(it, "pending-settlements")) }
                 if (account.isBlank() || journal == null) {
@@ -383,6 +388,11 @@ class FarmTask : ModelTask() {
                     RequestManager.requestString("mtop.tmall.farm.gaia.base.new.extra.set.security", signData.toString(), version = "1.0")
                 } ?: run {
                     logFarmFailure("农场限时签到存在待核实记录或存储不可用，未重复发送")
+                    return
+                }
+                if (signResp.isBlank() && RequestManager.wasLastRequestUnsentNetworkError()) {
+                    journal.resolveForActiveRun(account, "farm-sign", "challenge", "sign")
+                    logFarmFailure("农场限时挑战签到：网络不可用(${RequestManager.lastResponseRetCode()})，请求未发出")
                     return
                 }
                 val sJson = try { JSONObject(signResp) } catch (_: Throwable) { null }
@@ -398,6 +408,10 @@ class FarmTask : ModelTask() {
                     Status.setFlagToday(key)
                     journal.resolveForActiveRun(account, "farm-sign", "challenge", "sign")
                     logFarm("ℹ️ 芭芭农场限时挑战: 今日挑战已完成 ✅")
+                } else if (isMissActionError(sJson)) {
+                    Status.setFlagToday(key)
+                    journal.resolveForActiveRun(account, "farm-sign", "challenge", "sign")
+                    logFarm("ℹ️ 农场限时挑战签到：服务端未开放该操作（MISS_ACTION_ERROR），今日跳过")
                 } else {
                     logFarmFailure("农场限时挑战签到：${claimFailureReason(sJson)}")
                 }
@@ -498,6 +512,9 @@ class FarmTask : ModelTask() {
                 if (isClaimSuccess) {
                     Status.setFlagToday(key)
                     logFarm("🎉 农场桌面小组件: 7点肥料奖励领取成功！")
+                } else if (isMissActionError(cJson)) {
+                    Status.setFlagToday(key)
+                    logFarm("ℹ️ 农场桌面小组件：服务端未开放该操作（MISS_ACTION_ERROR），今日跳过")
                 } else {
                     logFarmFailure("农场桌面小组件：${claimFailureReason(cJson)}")
                 }
@@ -928,8 +945,10 @@ class FarmTask : ModelTask() {
             return
         }
 
+        val pendingVerifyCodes = ArrayList<String>()
         for (code in codes) {
 
+            if (RequestManager.isCircuitOpen()) break
             val key = "farm::team::$code"
 
             if (Status.hasFlagToday(key)) continue
@@ -946,6 +965,7 @@ class FarmTask : ModelTask() {
                 val cEc = cData?.optString("errorCode", "") ?: ""
                 val isRepeat = cEc.contains("REPEAT", true) || r.contains("NoSuchIntimacyRewardError") || r.contains("IntimacyRewardNotAvailableError")
                 val isSuccess = cEc.equals("success", true) || cData?.optBoolean("isSuccess", false) == true
+                val isGatewaySuccessEmptyData = cJson != null && r.contains("SUCCESS") && !r.contains("FAIL") && (cData == null || cData.length() == 0)
 
                 if (isSuccess && !isRepeat) {
                     Status.setFlagToday(key)
@@ -955,6 +975,9 @@ class FarmTask : ModelTask() {
                 } else if (isRepeat) {
                     Status.setFlagToday(key)
                     logFarm("ℹ️ 农场·家庭亲密度[$code] 今日已领取过(无需重复领取)")
+                } else if (isGatewaySuccessEmptyData) {
+                    pendingVerifyCodes.add(code)
+                    logFarm("🌱 农场·家庭亲密度[$code] 领取请求已提交，等待只读复查确认")
                 } else {
                     logFarmFailure("亲密度领取反馈[$code]: " + (if (r.length > 80) r.substring(0, 80) else r))
                 }
@@ -968,6 +991,35 @@ class FarmTask : ModelTask() {
 
             }
 
+        }
+
+        if (pendingVerifyCodes.isNotEmpty() && !RequestManager.isCircuitOpen()) {
+            try {
+                val verifyResp = RequestManager.requestString("mtop.tmall.farm.orchard.team.getTeamTaskInfo", "{\"sceneCode\":\"FUGUO\"}", version = "1.0")
+                val verifyList = if (verifyResp.contains("SUCCESS")) {
+                    JSONObject(verifyResp).optJSONObject("data")?.optJSONArray("rewardList")
+                } else null
+                val rewardedCodes = HashSet<String>()
+                if (verifyList != null) {
+                    for (i in 0 until verifyList.length()) {
+                        val rw = verifyList.optJSONObject(i) ?: continue
+                        if (rw.optBoolean("hasRewarded", false)) {
+                            rw.optString("rewardCode", "").takeIf { it.isNotEmpty() }?.let(rewardedCodes::add)
+                        }
+                    }
+                }
+                for (code in pendingVerifyCodes) {
+                    if (code in rewardedCodes) {
+                        Status.setFlagToday("farm::team::$code")
+                        logFarm("✅ 农场·家庭亲密度[$code] 服务端复查确认已领取，$ACTUAL_CREDIT_NOTICE")
+                    } else {
+                        logFarmFailure("亲密度领取复查未确认[$code]")
+                    }
+                }
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                logFarmFailure("亲密度领取复查异常: ${t.message}")
+            }
         }
 
     }
@@ -1076,6 +1128,12 @@ class FarmTask : ModelTask() {
 
 
 
+                    if (Status.hasFlagToday("farm::reject::8773::$did")) {
+                        logFarm("ℹ️ 农场果园签到今日已跳过（服务端未开放/未领取）")
+                        break
+                    }
+                    if (RequestManager.isCircuitOpen()) return
+
                     logFarm("🌱 农场果园签到中...")
 
                     if (!journal.tryBegin(account, "farm-sign", "8773", did)) {
@@ -1083,45 +1141,52 @@ class FarmTask : ModelTask() {
                         return
                     }
 
+                    var curParams = JSONObject(params.toString())
                     val cReq = JSONObject().apply {
-
                         put("sceneId", "8773")
-
                         put("deliveryId", did)
-
-                        put("implId", params.optString("implId", ""))
-
-                        put("fromToken", params.optString("fromToken", ""))
-
+                        put("implId", curParams.optString("implId", ""))
+                        put("fromToken", curParams.optString("fromToken", ""))
+                        put("from", "page")
                     }
 
                     RequestManager.requestString("mtop.taobao.pentaprism.scene.reportClick", cReq.toString(), version = "1.0")
 
-
+                    val qReq = JSONObject().apply {
+                        put("deliveryId", did)
+                        put("hd_from_id", curParams.optString("activityId", "100085"))
+                        put("implId", curParams.optString("implId", ""))
+                        put("fromToken", curParams.optString("fromToken", ""))
+                        put("sceneId", "8773")
+                        put("from", "page")
+                        put("isReportExposure", "true")
+                    }
+                    val qResp = RequestManager.requestString("mtop.taobao.pentaprism.scene.queryItem", qReq.toString(), version = "1.0", needEcode = true)
+                    val qData = try { JSONObject(qResp).optJSONObject("data") } catch (_: Throwable) { null }
+                    queryItemModel(qData, did)?.optJSONObject("taskParams")?.let { refreshed ->
+                        curParams = mergeTaskParams(curParams, refreshed)
+                    }
 
                     val tReq = JSONObject().apply {
-
-                        put("activityId", params.optString("activityId", "100085"))
-
+                        put("activityId", curParams.optString("activityId", "100085"))
                         put("deliveryId", did)
-
-                        put("implId", params.optString("implId", ""))
-
-                        put("fromToken", params.optString("fromToken", ""))
-
+                        put("implId", curParams.optString("implId", ""))
+                        put("fromToken", curParams.optString("fromToken", ""))
                         put("sceneId", "8773")
-
-                        put("awardIndex", params.optString("awardIndex", "1"))
-
-                        put("samplingRate", params.optString("samplingRate", "10"))
-
+                        put("from", "page")
+                        put("asac", AsacManager.latestAsac)
+                        put("awardIndex", curParams.optString("awardIndex", "1"))
+                        put("samplingRate", curParams.optString("samplingRate", "10"))
                         put("bizCode", "farm")
-
                         put("subBizCode", "orchard")
-
                     }
 
                     val tResp = RequestManager.requestString("mtop.taobao.pentaprism.scene.trigger", tReq.toString(), version = "1.0")
+                    if (tResp.isBlank() && RequestManager.wasLastRequestUnsentNetworkError()) {
+                        journal.resolveForActiveRun(account, "farm-sign", "8773", did)
+                        logFarmFailure("农场果园签到：网络不可用(${RequestManager.lastResponseRetCode()})，请求未发出")
+                        break
+                    }
                     val tJson = try { JSONObject(tResp) } catch (_: Throwable) { null }
                     val tData = tJson?.optJSONObject("data")
                     val ec = tData?.optString("errorCode", "") ?: ""
@@ -1136,8 +1201,12 @@ class FarmTask : ModelTask() {
                         Status.setFlagToday(sKey)
                         journal.resolveForActiveRun(account, "farm-sign", "8773", did)
                         logFarm("ℹ️ 农场果园签到: 今日已完成过(无需重复签到) ✅")
+                    } else if (ec.equals("user_task_not_get", true)) {
+                        Status.setFlagToday("farm::reject::8773::$did")
+                        journal.resolveForActiveRun(account, "farm-sign", "8773", did)
+                        logFarm("ℹ️ 农场果园签到：服务端提示尚未领取任务（user_task_not_get），今日跳过")
                     } else {
-                        logFarmFailure(if (ec.equals("user_task_not_get", true)) "农场果园签到被拒绝：服务端提示尚未领取任务" else "农场果园签到响应未确认")
+                        logFarmFailure("农场果园签到响应未确认")
                     }
 
                     break
@@ -1535,6 +1604,10 @@ class FarmTask : ModelTask() {
                 }
                 if (!sessionValid()) { logFarmFailure("淘宝账号已变化，停止任务"); break }
                 RequestManager.requestString("mtop.taobao.pentaprism.scene.reportClick", clickReq.toString(), version = "1.0")
+                if (RequestManager.isCircuitOpen()) {
+                    logFarmFailure("农场任务[$title] 请求熔断已打开，停止后续步骤")
+                    break
+                }
 
                 // 2. 进入任务项并刷新本轮凭据。只做 reportClick + heartbeat 会缺失
                 // 淘宝原生链路中的页面曝光与凭据刷新，后续 trigger 可能退化为异常结算。
@@ -1552,6 +1625,11 @@ class FarmTask : ModelTask() {
                 if (!sessionValid()) { logFarmFailure("淘宝账号已变化，停止任务"); break }
                 val qItemResp = RequestManager.requestString("mtop.taobao.pentaprism.scene.queryItem", qItemReq.toString(), version = "1.0", needEcode = true)
                 if (!sessionValid()) { logFarmFailure("淘宝账号已变化，停止处理任务回执"); break }
+                if (qItemResp.isBlank()) {
+                    val code = RequestManager.lastResponseRetCode() ?: "空响应"
+                    logFarmFailure("农场任务[$title] 查询任务项无响应($code)，本轮停止")
+                    break
+                }
                 val sourceRejected = qItemResp.contains("REQUEST_SOURCE_REJECT", ignoreCase = true)
                 val credentialFailure = AsacManager.isCredentialFailure(qItemResp)
                 if (sourceRejected || credentialFailure) {
@@ -1601,14 +1679,26 @@ class FarmTask : ModelTask() {
                     needEcode = true
                 )
                 if (!sessionValid()) { logFarmFailure("淘宝账号已变化，停止处理开始回执"); break }
+                if (startResp.isBlank()) {
+                    val code = RequestManager.lastResponseRetCode() ?: "空响应"
+                    logFarmFailure("农场任务[$title] 开始请求无响应($code)，停止后续心跳与结算")
+                    break
+                }
                 if (startResp.contains("REQUEST_SOURCE_REJECT", ignoreCase = true)) {
                     Status.setFlagToday("farm::reject::$sceneId::$did")
                     logFarmFailure("农场任务[$title] 开始结算被拒(来源限制)，本轮不再发送心跳与结算请求")
                     break
                 }
-                // 开始结算会返回本轮最新 implId / fromToken，后续必须用它们
+                // 开始结算会返回本轮最新 implId / fromToken；若单段任务在开始 trigger 时已推进进度，避免用旧凭证重复 trigger 触发幂等拦截。
+                var startAlreadyAdvanced = false
                 try {
                     val sModel = JSONObject(startResp).optJSONObject("data")?.optJSONObject("model")
+                    val sProg = sModel?.optJSONObject("progress")
+                    val sTimes = if (sProg?.has("times") == true && !sProg.isNull("times")) sProg.optInt("times", -1) else -1
+                    val sReach = sProg?.optBoolean("reachLimit", false) == true || sProg?.optString("status") == "COMPLETE" || sModel?.optBoolean("complete", false) == true
+                    if (BusinessReceipt.isConfirmed(startResp) && (sReach || sTimes > currentTimes)) {
+                        startAlreadyAdvanced = true
+                    }
                     val sParams = sModel?.optJSONObject("taskParams")
                     if (sParams != null) {
                         currentParams = mergeTaskParams(currentParams, sParams)
@@ -1617,19 +1707,52 @@ class FarmTask : ModelTask() {
                     }
                 } catch (_: Throwable) {}
 
+                if (startAlreadyAdvanced) {
+                    val latestItem = queryFarmTaskStatus(sceneId, did)
+                    if (latestItem != null) {
+                        val prog = latestItem.optJSONObject("progress")
+                        val serverTimes = if (prog?.has("times") == true && !prog.isNull("times")) prog.optInt("times", -1) else -1
+                        val serverReach = prog?.optBoolean("reachLimit", false) == true || prog?.optString("status") == "COMPLETE" || latestItem.optBoolean("complete", false)
+                        if (serverTimes >= 0) currentTimes = serverTimes
+                        logFarm("✅ 农场任务[$title] 第 $round 轮已由服务端确认推进 ($currentTimes/$maxTimes)，$ACTUAL_CREDIT_NOTICE")
+                        if (serverReach || currentTimes >= maxTimes) {
+                            Status.setFlagToday("farm::done::$sceneId::$did")
+                            break
+                        }
+                        val nextParams = latestItem.optJSONObject("taskParams")
+                        val nextImpl = nextParams?.optString("implId", "") ?: ""
+                        if (nextParams != null && nextImpl.isNotEmpty() && nextImpl != implId) {
+                            currentParams = nextParams
+                            TaskDelays.waitBetween(category = false, minimumMs = 6000L)
+                            continue
+                        }
+                    }
+                    logFarm("ℹ️ 农场任务[$title] 已完成 $currentTimes 轮，暂无下一轮新凭证，结束本项")
+                    break
+                }
+
                 // 发送真实浏览心跳
-                val heartbeatOk = BrowseHeartbeat.sendHeartbeats(
+                when (BrowseHeartbeat.sendHeartbeatsWithOutcome(
                     durationSec = 15,
                     asac = AsacManager.latestAsac,
                     title = title,
                     bizCode = "farm",
                     sessionValid = sessionValid
-                )
-                if (!heartbeatOk) {
-                    if (!sessionValid()) { logFarmFailure("淘宝账号已变化，停止任务"); break }
-                    Status.setFlagToday("farm::reject::$sceneId::$did")
-                    logFarmFailure("农场任务[$title] 心跳未通过，本轮不发送结算请求")
-                    break
+                )) {
+                    BrowseHeartbeat.HeartbeatOutcome.OK -> Unit
+                    BrowseHeartbeat.HeartbeatOutcome.SESSION_CHANGED -> {
+                        logFarmFailure("淘宝账号已变化，停止任务")
+                        break
+                    }
+                    BrowseHeartbeat.HeartbeatOutcome.NETWORK_ERROR -> {
+                        logFarmFailure("农场任务[$title] 浏览心跳遇到网络异常，本轮不发送结算请求（未加入今日黑名单）")
+                        break
+                    }
+                    BrowseHeartbeat.HeartbeatOutcome.REJECTED -> {
+                        Status.setFlagToday("farm::reject::$sceneId::$did")
+                        logFarmFailure("农场任务[$title] 心跳未通过，本轮不发送结算请求")
+                        break
+                    }
                 }
 
                 // 3. trigger 结算发奖 (NonCancellable 原子段保护)
@@ -1736,6 +1859,29 @@ class FarmTask : ModelTask() {
                     }
                     TaskDelays.waitBetween(category = false, minimumMs = 6000L)
                 } else if (isIdempotent) {
+                    // 单段任务可能在开始 trigger 时就已推进本轮进度，导致结算 trigger 返回幂等重复；通过只读复查确认真实进度并清理待核实标记。
+                    val latestItem = if (sessionValid()) queryFarmTaskStatus(sceneId, did) else null
+                    val prog = latestItem?.optJSONObject("progress")
+                    val serverTimes = if (prog?.has("times") == true && !prog.isNull("times")) prog.optInt("times", -1) else -1
+                    val serverReach = prog?.optBoolean("reachLimit", false) == true || prog?.optString("status") == "COMPLETE" || latestItem?.optBoolean("complete", false) == true
+                    if (latestItem != null && (serverReach || serverTimes > currentTimes)) {
+                        pendingJournal.resolveForActiveRun(pendingAccount, "farm", sceneId, did)
+                        if (serverTimes >= 0) currentTimes = serverTimes
+                        logFarm("✅ 农场任务[$title] 第 $round 轮经服务端复查已推进 ($currentTimes/$maxTimes)，$ACTUAL_CREDIT_NOTICE")
+                        if (serverReach || currentTimes >= maxTimes) {
+                            Status.setFlagToday("farm::done::$sceneId::$did")
+                            break
+                        }
+                        val nextParams = latestItem.optJSONObject("taskParams")
+                        val nextImpl = nextParams?.optString("implId", "") ?: ""
+                        if (nextParams != null && nextImpl.isNotEmpty() && nextImpl != implId) {
+                            currentParams = nextParams
+                            TaskDelays.waitBetween(category = false, minimumMs = 6000L)
+                            continue
+                        }
+                        logFarm("ℹ️ 农场任务[$title] 已完成 $currentTimes 轮，暂无下一轮新凭证，结束本项")
+                        break
+                    }
                     logFarmFailure("⚠️ 农场任务[$title] 第 $round 轮遇到幂等重复拦截(不可重复提交旧凭证)，结束本项后续轮次")
                     break
                 } else if (isReject) {
@@ -1748,10 +1894,16 @@ class FarmTask : ModelTask() {
                     break
                 } else if (isLimit) {
                     Status.setFlagToday("farm::done::$sceneId::$did")
+                    pendingJournal.resolveForActiveRun(pendingAccount, "farm", sceneId, did)
                     logFarm("🎯 农场任务[$title] 已达今日上限(REACH_UPPER_LIMIT)，按完成处理")
                     break
                 } else {
-                    logFarmFailure("农场任务[$title] 第 $round 轮未完成: $errorCode ($errorMsg)")
+                    if (errorCode.isBlank() && errorMsg.isBlank() && RequestManager.wasLastRequestUnsentNetworkError()) {
+                        pendingJournal.resolveForActiveRun(pendingAccount, "farm", sceneId, did)
+                        logFarmFailure("农场任务[$title] 第 $round 轮结算请求因网络不可用(${RequestManager.lastResponseRetCode()})未发出")
+                    } else {
+                        logFarmFailure("农场任务[$title] 第 $round 轮未完成: $errorCode ($errorMsg)")
+                    }
                     break
                 }
             } catch (e: Throwable) {
@@ -1990,6 +2142,7 @@ class FarmTask : ModelTask() {
 
 
         try {
+            if (RequestManager.isCircuitOpen()) return
 
             val account = UserMap.currentUid.orEmpty()
             val journal = ApplicationHook.appContext?.filesDir?.let { PendingSettlementJournal(File(it, "pending-settlements")) }
@@ -1999,61 +2152,47 @@ class FarmTask : ModelTask() {
             }
 
             val clickReq = JSONObject().apply {
-
                 put("sceneId", sceneId)
-
                 put("deliveryId", did)
-
                 put("implId", implId)
-
                 put("fromToken", fromToken)
-
             }
 
             RequestManager.requestString("mtop.taobao.pentaprism.scene.reportClick", clickReq.toString(), version = "1.0")
 
-
-
             val trigReq = JSONObject().apply {
-
                 put("activityId", activityId)
-
                 put("deliveryId", did)
-
                 put("implId", implId)
-
                 put("fromToken", fromToken)
-
                 put("sceneId", sceneId)
-
                 put("awardIndex", params.optString("awardIndex", "1"))
-
                 put("samplingRate", "0")
-
                 put("bizCode", "farm")
-
                 put("subBizCode", "orchard")
-
             }
 
             val trigResp = RequestManager.requestString("mtop.taobao.pentaprism.scene.trigger", trigReq.toString(), version = "1.0")
+            if (trigResp.isBlank() && RequestManager.wasLastRequestUnsentNetworkError()) {
+                journal.resolveForActiveRun(account, "farm-sign", sceneId, did)
+                logFarmFailure("农场礼包[$title] 网络不可用(${RequestManager.lastResponseRetCode()})，请求未发出")
+                return
+            }
 
             val trigJson = try { JSONObject(trigResp) } catch (_: Throwable) { null }
-
             val dataObj = trigJson?.optJSONObject("data")
-
             val errorCode = dataObj?.optString("errorCode", "") ?: ""
-
-
 
             val isSuccess = (errorCode.equals("success", ignoreCase = true) || trigResp.contains("\"errorCode\":\"success\"")) &&
                     !errorCode.contains("idempotent") && !trigResp.contains("IDEMPOTENT_SELECT_ERROR")
 
             if (isSuccess) {
                 Status.setFlagToday(skey)
+                journal.resolveForActiveRun(account, "farm-sign", sceneId, did)
                 logFarm("✅ 农场礼包[$title] 领取请求成功，$ACTUAL_CREDIT_NOTICE")
             } else if (errorCode.contains("idempotent") || errorCode.contains("repeat") || trigResp.contains("IDEMPOTENT_SELECT_ERROR")) {
                 Status.setFlagToday(skey)
+                journal.resolveForActiveRun(account, "farm-sign", sceneId, did)
                 logFarm("ℹ️ 农场礼包[$title] 今日已领取过(幂等确认)")
             } else {
                 val errorMsg = dataObj?.optString("errorMsg", "") ?: ""
@@ -2088,6 +2227,7 @@ class FarmTask : ModelTask() {
                 put("bizCode", "farm")
                 put("subBizCode", "orchard")
             }
+            if (RequestManager.isCircuitOpen()) return
             val account = UserMap.currentUid.orEmpty()
             val journal = ApplicationHook.appContext?.filesDir?.let { PendingSettlementJournal(File(it, "pending-settlements")) }
             if (account.isBlank() || journal == null) {
@@ -2099,6 +2239,11 @@ class FarmTask : ModelTask() {
                 RequestManager.requestString("mtop.taobao.pentaprism.scene.award", req.toString(), version = "1.0", needEcode = true)
             } ?: run {
                 logFarmFailure("农场领奖[$title] 存在待核实记录或存储不可用，未重复发送")
+                return
+            }
+            if (res.isBlank() && RequestManager.wasLastRequestUnsentNetworkError()) {
+                journal.resolveForActiveRun(account, "farm-award", sceneId, awardKey)
+                logFarmFailure("农场任务[$title] 领奖网络不可用(${RequestManager.lastResponseRetCode()})，请求未发出")
                 return
             }
             val aJson = try { JSONObject(res) } catch (_: Throwable) { null }
@@ -2115,6 +2260,7 @@ class FarmTask : ModelTask() {
                 }
                 aEc.equals("success", true) -> {
                     Status.setFlagToday(key)
+                    journal.resolveForActiveRun(account, "farm-award", sceneId, awardKey)
                     logFarm("✅ 农场任务[$title] 领奖请求成功，$ACTUAL_CREDIT_NOTICE")
                 }
                 res.contains("only_auto_award_allowed") -> {

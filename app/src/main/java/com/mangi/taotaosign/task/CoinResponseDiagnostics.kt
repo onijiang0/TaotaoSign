@@ -4,8 +4,24 @@ import kotlinx.serialization.json.*
 
 /** Describe response shape without logging server-supplied values or field names. */
 internal object CoinResponseDiagnostics {
-    fun describe(response: String, parsed: Int): String {
-        if (response.isBlank() || response.trim() == "null") return "无响应（空内容或 null）"
+    private val SAFE_RET_CODES = setOf(
+        "ANDROID_SYS_NETWORK_ERROR",
+        "ANDROID_SYS_NO_NETWORK",
+        "ANDROID_SYS_NETWORK_TIMEOUT",
+        "FAIL_SYS_NETWORK_ERROR",
+        "FAIL_SYS_NO_NETWORK",
+        "FAIL_SYS_NETWORK_TIMEOUT",
+        "FAIL_SYS_SESSION_EXPIRED",
+        "FAIL_SYS_ILLEGAL_ACCESS"
+    )
+
+    fun describe(response: String, parsed: Int): String = describe(response, parsed, null)
+
+    fun describe(response: String, parsed: Int, retCode: String?): String {
+        if (response.isBlank() || response.trim() == "null") {
+            val safe = retCode?.takeIf { it in SAFE_RET_CODES }
+            return if (safe != null) "无响应（$safe）" else "无响应（空内容或 null）"
+        }
         val root = try { Json.parseToJsonElement(response) as? JsonObject } catch (_: Exception) { null }
             ?: return "响应格式无效"
         val ret = root["ret"] as? JsonArray
