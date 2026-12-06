@@ -169,7 +169,7 @@ fun LogViewerScreen(
 
     // 智能自动滚动控制
     LaunchedEffect(listState.canScrollForward, listState.isScrollInProgress) {
-        if (!state.isLoading && state.mappingList.isNotEmpty()) {
+        if (!state.isLoading && state.totalCount > 0) {
             if (!listState.canScrollForward) {
                 viewModel.toggleAutoScroll(true)
             } else if (listState.isScrollInProgress) {
@@ -285,7 +285,11 @@ fun LogViewerScreen(
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    "$fileName · ${if (state.isLoading) "加载中..." else "${state.totalCount} 行"}",
+                                    text = when {
+                                        state.isLoading -> "$fileName · 加载中..."
+                                        state.isTruncated -> "$fileName · 最近 ${state.totalCount} 行（已截断较早记录）"
+                                        else -> "$fileName · ${state.totalCount} 行"
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
                                     // ✅ 统一颜色
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -429,7 +433,7 @@ fun LogViewerScreen(
                 .background(MaterialTheme.colorScheme.background)
 
         ) {
-            if (state.isLoading && state.mappingList.isEmpty()) {
+            if (state.isLoading && state.totalCount == 0) {
                 Column(
                     modifier = Modifier.align(Alignment.Center),
                     horizontalAlignment = Alignment.CenterHorizontally

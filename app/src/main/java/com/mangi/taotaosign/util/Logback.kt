@@ -116,14 +116,14 @@ object Logback {
             name = "FILE-$logName"
             file = "$logDir$logName.log"
 
-            // 2. 配置 Policy (保持与 Java 版本参数一致)
+            // 2. 配置 Policy：控制单文件大小与历史总量，避免日志过大导致查看卡顿
             val policy = SizeAndTimeBasedRollingPolicy<ILoggingEvent>().apply {
                 context = lc
                 fileNamePattern = "${logDir}bak/$logName-%d{yyyy-MM-dd}.%i.log"
-                setMaxFileSize(FileSize.valueOf("7MB")) // 还原为 50MB
-                setTotalSizeCap(FileSize.valueOf("32MB"))
-                maxHistory = 3
-                isCleanHistoryOnStart = true // 还原 Java 中的 setCleanHistoryOnStart(true)
+                setMaxFileSize(FileSize.valueOf("2MB"))
+                setTotalSizeCap(FileSize.valueOf("8MB"))
+                maxHistory = 2
+                isCleanHistoryOnStart = true
                 // 必须调用 setParent
                 setParent(fileAppender)
                 start()

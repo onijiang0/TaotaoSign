@@ -4,7 +4,6 @@ import android.app.Application
 import android.content.Context
 import android.os.Build
 import android.os.FileObserver
-import android.util.LruCache
 import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -31,10 +30,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.RandomAccessFile
-import java.nio.charset.StandardCharsets
 import java.util.concurrent.atomic.AtomicLong
-
 
 /**
  * 日志 UI 状态
@@ -48,12 +44,12 @@ enum class LogCategoryFilter(val label: String) {
 }
 
 data class LogUiState(
-    val mappingList: List<Int> = emptyList(),
     val isLoading: Boolean = true,
     val isSearching: Boolean = false,
     val searchQuery: String = "",
     val categoryFilter: LogCategoryFilter = LogCategoryFilter.ALL,
     val isUnifiedLog: Boolean = false,
+    val isTruncated: Boolean = false,
     val totalCount: Int = 0,
     val contentRevision: Long = 0,
     val autoScroll: Boolean = true
@@ -61,7 +57,7 @@ data class LogUiState(
 
 /**
  * 日志查看器 ViewModel
- * ✨ 使用防抖 + 原子操作彻底解决重复问题
+ * 仅在 IO 线程读取最新尾部窗口到内存，UI 渲染完全 O(1) 无主线程磁盘 I/O。
  */
 class LogViewerViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -79,25 +75,24 @@ class LogViewerViewModel(application: Application) : AndroidViewModel(applicatio
     private val _scrollEvent = Channel<Int>(Channel.BUFFERED)
     val scrollEvent = _scrollEvent.receiveAsFlow()
 
-    // 新增：文件更新信号通道 (CONFLATED 表示如果处理不过来，只保留最新的信号)
     private val fileUpdateChannel = Channel<Unit>(Channel.CONFLATED)
     private var fileObserver: FileObserver? = null
     private var currentFilePath: String? = null
     private var searchJob: Job? = null
     private var loadJob: Job? = null
-    private var updateJob: Job? = null // ✅ 新增:文件更新任务
+    private var updateJob: Job? = null
 
-    // --- 核心数据结构 ---
-    private var raf: RandomAccessFile? = null
-    private val allLineOffsets = ArrayList<Long>()
-    private var displayLineOffsets: List<Long> = emptyList()
-    private val lineCache = LruCache<Long, String>(200)
+    // --- 内存尾部行缓冲 ---
+    private val allLines = ArrayList<String>()
+    @Volatile
+    private var displayLines: List<String> = emptyList()
+    private var lastEndedWithNewline: Boolean = true
+    private var isTailTruncated: Boolean = false
 
-    // ✅ 使用 AtomicLong 保证线程安全
     private val lastKnownFileSize = AtomicLong(0L)
-    private val maxLines = 200_000
+    private val maxLines = LogTailReader.DEFAULT_MAX_LINES
+    private val maxTailBytes = LogTailReader.DEFAULT_MAX_BYTES
 
-    // ✅ 用于防抖的互斥锁
     private val updateMutex = Mutex()
 
     @OptIn(FlowPreview::class)
@@ -106,102 +101,64 @@ class LogViewerViewModel(application: Application) : AndroidViewModel(applicatio
         val changedFile = currentFilePath != path
         currentFilePath = path
         val unified = File(path).name.equals("record.log", ignoreCase = true)
-        _uiState.update { it.copy(isUnifiedLog = unified, categoryFilter = if (changedFile) LogCategoryFilter.ALL else it.categoryFilter) }
+        _uiState.update {
+            it.copy(
+                isUnifiedLog = unified,
+                categoryFilter = if (changedFile) LogCategoryFilter.ALL else it.categoryFilter
+            )
+        }
 
         loadJob?.cancel()
         updateJob?.cancel()
 
         updateJob = viewModelScope.launch {
             fileUpdateChannel.receiveAsFlow()
-                .debounce(200)
+                .debounce(250)
                 .collectLatest {
                     handleFileUpdate()
                 }
         }
 
         loadJob = viewModelScope.launch {
-            closeFile()
-            _uiState.update { it.copy(isLoading = true, mappingList = emptyList(), totalCount = 0) }
+            stopWatcher()
+            _uiState.update { it.copy(isLoading = true, totalCount = 0, isTruncated = false) }
 
             val file = File(path)
             if (!file.exists() || !file.canRead()) {
-                _uiState.update { it.copy(isLoading = false) }
+                synchronized(allLines) { allLines.clear() }
+                displayLines = emptyList()
+                _uiState.update { it.copy(isLoading = false, totalCount = 0, isTruncated = false) }
                 return@launch
             }
 
-            indexFileContent(file)
+            loadTailContent(file)
             startFileObserver(path)
         }
     }
 
-
-
-    private suspend fun indexFileContent(file: File) = withContext(Dispatchers.IO) {
+    private suspend fun loadTailContent(file: File) = withContext(Dispatchers.IO) {
         try {
-            val localRaf = RandomAccessFile(file, "r")
-            raf = localRaf
-
-            val fileSize = localRaf.length()
-            lastKnownFileSize.set(fileSize)
-            // ✅ 如果文件大小为 0，直接清空并返回
-            if (fileSize == 0L) {
-                synchronized(allLineOffsets) { allLineOffsets.clear() }
-                lineCache.evictAll()
-                refreshList()
-                return@withContext
-            }
-
-            // ✅ 优化:一次扫描同时完成计数和索引
-            val readBuffer = ByteArray(8192)
-            var currentOffset = 0L
-            var totalLines = 0L
-
-            localRaf.seek(0)
-
-            // 第一遍:快速扫描,只记录换行符位置
-            val allOffsets = mutableListOf<Long>()
-            allOffsets.add(0L) // 第一行从 0 开始
-
-            while (true) {
-                ensureActive()
-                val bytesRead = localRaf.read(readBuffer)
-                if (bytesRead == -1) break
-
-                for (i in 0 until bytesRead) {
-                    currentOffset++
-                    if (readBuffer[i] == '\n'.code.toByte()) {
-                        totalLines++
-                        // 记录下一行的起始位置
-                        if (currentOffset < fileSize) {
-                            allOffsets.add(currentOffset)
-                        }
-                    }
+            val result = LogTailReader.readTail(file, maxBytes = maxTailBytes, maxLines = maxLines)
+            ensureActive()
+            lastKnownFileSize.set(result.fileSize)
+            isTailTruncated = result.truncated
+            lastEndedWithNewline = result.fileSize == 0L || runCatching {
+                java.io.RandomAccessFile(file, "r").use { raf ->
+                    raf.seek(result.fileSize - 1)
+                    raf.read() == '\n'.code
                 }
-            }
+            }.getOrDefault(true)
 
-            // ✅ 根据总行数决定保留哪些行
-            val finalOffsets = if (totalLines > maxLines) {
-                // 只保留最后 maxLines 行
-                allOffsets.takeLast(maxLines)
-            } else {
-                allOffsets
+            synchronized(allLines) {
+                allLines.clear()
+                allLines.addAll(result.lines)
             }
-
-            synchronized(allLineOffsets) {
-                allLineOffsets.clear()
-                allLineOffsets.addAll(finalOffsets)
-            }
-
-            lineCache.evictAll()
             refreshList()
-
         } catch (e: CancellationException) {
-            // ✅ 协程取消异常不记录日志，直接静默处理
-            // 这是正常的协程生命周期管理，不需要打印错误
-            throw e // 重新抛出让协程框架处理
+            throw e
         } catch (e: Exception) {
             e.printStackTrace()
-            val errorMsg = "索引失败: ${e.message}"
+            val errorMsg = "读取日志失败: ${e.message}"
             Log.error(tag, errorMsg)
             withContext(Dispatchers.Main) {
                 _uiState.update { it.copy(isLoading = false) }
@@ -234,74 +191,47 @@ class LogViewerViewModel(application: Application) : AndroidViewModel(applicatio
         val query = requestedState.searchQuery.trim()
         val category = requestedState.categoryFilter
 
-        val resultOffsets = withContext(Dispatchers.IO) {
-            synchronized(allLineOffsets) {
-                if (query.isEmpty() && category == LogCategoryFilter.ALL) {
-                    ArrayList(allLineOffsets)
-                } else {
-                    allLineOffsets.filter { offset ->
-                        ensureActive()
-                        val line = readLineAt(offset) ?: return@filter false
-                        (category == LogCategoryFilter.ALL || matchesCategory(line, category)) &&
-                            (query.isEmpty() || line.contains(query, ignoreCase = true))
-                    }
+        val filtered = withContext(Dispatchers.Default) {
+            val snapshot = synchronized(allLines) { ArrayList(allLines) }
+            if (query.isEmpty() && category == LogCategoryFilter.ALL) {
+                snapshot
+            } else {
+                snapshot.filter { line ->
+                    ensureActive()
+                    (category == LogCategoryFilter.ALL || matchesCategory(line, category)) &&
+                        (query.isEmpty() || line.contains(query, ignoreCase = true))
                 }
             }
         }
 
         withContext(Dispatchers.Main.immediate) {
             if (path != currentFilePath || requestedState.searchQuery != _uiState.value.searchQuery ||
-                category != _uiState.value.categoryFilter) return@withContext
-            publishOffsets(resultOffsets)
+                category != _uiState.value.categoryFilter
+            ) return@withContext
+            publishLines(filtered)
         }
     }
 
-    private fun publishOffsets(resultOffsets: List<Long>) {
-        displayLineOffsets = resultOffsets
-        val newMapping = List(resultOffsets.size) { it }
-
+    private fun publishLines(lines: List<String>) {
+        displayLines = lines
         _uiState.update {
             it.copy(
-                mappingList = newMapping,
-                totalCount = resultOffsets.size,
+                totalCount = lines.size,
+                isTruncated = isTailTruncated,
                 contentRevision = it.contentRevision + 1,
                 isLoading = false,
                 isSearching = false
             )
         }
 
-        if (_uiState.value.autoScroll && resultOffsets.isNotEmpty()) {
-            _scrollEvent.trySend(resultOffsets.size - 1)
+        if (_uiState.value.autoScroll && lines.isNotEmpty()) {
+            _scrollEvent.trySend(lines.size - 1)
         }
     }
 
     fun getLineContent(position: Int): String {
-        if (position !in displayLineOffsets.indices) return ""
-        val offset = displayLineOffsets[position]
-
-        val cachedLine = lineCache.get(offset)
-        if (cachedLine != null) {
-            return cachedLine
-        }
-
-        val line = readLineAt(offset) ?: " [读取错误]"
-        lineCache.put(offset, line)
-        return line
-    }
-
-    private fun readLineAt(offset: Long): String? {
-        val localRaf = raf ?: return null
-
-        return try {
-            synchronized(localRaf) {
-                localRaf.seek(offset)
-                val lineBytes = localRaf.readLine()?.toByteArray(StandardCharsets.ISO_8859_1)
-                lineBytes?.let { bytes -> String(bytes, StandardCharsets.UTF_8) }
-            }
-        } catch (e: Exception) {
-            Log.printStackTrace(tag, "readLineAt failed at offset $offset", e)
-            null
-        }
+        val lines = displayLines
+        return if (position in lines.indices) lines[position] else ""
     }
 
     private fun startFileObserver(path: String) {
@@ -314,8 +244,7 @@ class LogViewerViewModel(application: Application) : AndroidViewModel(applicatio
         val onFileEvent: (String?) -> Unit = { p ->
             val eventFileName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) null else p
             if (eventFileName == null || eventFileName == file.name) {
-                // ✅ 触发防抖更新
-                triggerDebouncedUpdate()
+                fileUpdateChannel.trySend(Unit)
             }
         }
 
@@ -332,98 +261,57 @@ class LogViewerViewModel(application: Application) : AndroidViewModel(applicatio
         fileObserver?.startWatching()
     }
 
-    private fun triggerDebouncedUpdate() {
-        fileUpdateChannel.trySend(Unit)
-    }
-
     private suspend fun handleFileUpdate() = withContext(Dispatchers.IO) {
         val path = currentFilePath ?: return@withContext
         val file = File(path)
         if (!file.exists()) return@withContext
 
-        // ✅ 使用互斥锁确保同一时刻只有一个更新在执行
         try {
             updateMutex.withLock {
-                ensureActive() // 在获取锁后立即检查协程状态
-                
+                ensureActive()
                 val currentSize = file.length()
                 val lastSize = lastKnownFileSize.get()
-
                 when {
-                    currentSize > lastSize -> appendNewLines(currentSize)
-                    currentSize < lastSize -> {
-                        withContext(Dispatchers.Main) { loadLogs(path) }
-                    }
+                    currentSize > lastSize -> appendNewLines(file, lastSize)
+                    currentSize < lastSize -> loadTailContent(file)
                 }
             }
         } catch (e: CancellationException) {
-            // ✅ 协程取消异常不记录日志，直接静默处理
-            // 这是正常的协程生命周期管理，不需要打印错误
-            throw e // 重新抛出让协程框架处理
+            throw e
         } catch (e: Exception) {
-            // ✅ 只记录真正的异常
             Log.printStackTrace(tag, "handleFileUpdate failed", e)
         }
     }
 
-    private suspend fun appendNewLines(currentFileSize: Long) = withContext(Dispatchers.IO) {
-        val localRaf = raf ?: return@withContext
-        try {
-            val startPosition = lastKnownFileSize.get()
-
-            // ✅ 再次验证,防止并发问题
-            if (currentFileSize <= startPosition) {
-                return@withContext
-            }
-
-            val newOffsets = mutableListOf<Long>()
-            val readBuffer = ByteArray(8192) // 8KB 缓冲区
-
-            val previousLineMayHaveChanged = synchronized(localRaf) {
-                val startsNewLine = startPosition == 0L || run {
-                    localRaf.seek(startPosition - 1)
-                    localRaf.read() == '\n'.code
-                }
-                if (startsNewLine) newOffsets.add(startPosition)
-                localRaf.seek(startPosition)
-                var currentOffset = startPosition
-                // ✅ 读取新增的内容，找到所有换行符位置
-                while (currentOffset < currentFileSize) {
-                    ensureActive()
-                    val remainingBytes = (currentFileSize - currentOffset).toInt()
-                    val bytesToRead = minOf(readBuffer.size, remainingBytes)
-                    if (bytesToRead <= 0) break
-                    val bytesRead = localRaf.read(readBuffer, 0, bytesToRead)
-                    if (bytesRead == -1) break
-                    // ✅ 遍历读取的字节，找到换行符
-                    for (i in 0 until bytesRead) {
-                        currentOffset++
-                        if (readBuffer[i] == '\n'.code.toByte()) {
-                            // 记录下一行的起始位置
-                            if (currentOffset < currentFileSize) {
-                                newOffsets.add(currentOffset)
-                            }
-                        }
-                    }
-                }
-                !startsNewLine
-            }
-
-            lastKnownFileSize.set(currentFileSize)
-            synchronized(allLineOffsets) {
-                if (previousLineMayHaveChanged) allLineOffsets.lastOrNull()?.let { lineCache.remove(it) }
-                allLineOffsets.addAll(newOffsets)
-                val excess = allLineOffsets.size - maxLines
-                if (excess > 0) allLineOffsets.subList(0, excess).clear()
-            }
-            refreshList()
-        } catch (e: CancellationException) {
-            // ✅ 协程取消异常不记录日志，直接静默处理
-            // 这是正常的协程生命周期管理，不需要打印错误
-            throw e // 重新抛出让协程框架处理
-        } catch (e: Exception) {
-            Log.printStackTrace(tag, "appendNewLines failed", e)
+    private suspend fun appendNewLines(file: File, fromOffset: Long) = withContext(Dispatchers.IO) {
+        val appended = LogTailReader.readAppended(file, fromOffset, maxTailBytes)
+        if (appended == null) {
+            // 增量超过窗口上限或文件缩小时直接重载最新尾部
+            loadTailContent(file)
+            return@withContext
         }
+        val (chunk, newSize) = appended
+        lastKnownFileSize.set(newSize)
+        val endsWithNewline = chunk.endsWith("\n")
+        val newParts = LogTailReader.splitLines(chunk)
+
+        synchronized(allLines) {
+            if (!lastEndedWithNewline && allLines.isNotEmpty() && newParts.isNotEmpty()) {
+                allLines[allLines.lastIndex] = allLines.last() + newParts.first()
+                if (newParts.size > 1) {
+                    allLines.addAll(newParts.subList(1, newParts.size))
+                }
+            } else {
+                allLines.addAll(newParts)
+            }
+            val excess = allLines.size - maxLines
+            if (excess > 0) {
+                allLines.subList(0, excess).clear()
+                isTailTruncated = true
+            }
+        }
+        lastEndedWithNewline = endsWithNewline
+        refreshList()
     }
 
     fun search(query: String) {
@@ -431,7 +319,7 @@ class LogViewerViewModel(application: Application) : AndroidViewModel(applicatio
         _uiState.update { it.copy(searchQuery = query, isSearching = true) }
         searchJob = viewModelScope.launch {
             if (query.isNotEmpty()) {
-                delay(300)
+                delay(200)
             }
             refreshList()
         }
@@ -444,8 +332,8 @@ class LogViewerViewModel(application: Application) : AndroidViewModel(applicatio
             try {
                 if (clearAll) {
                     val result = com.mangi.taotaosign.ui.LogCleanup.clear(Files.LOG_DIR)
-                    synchronized(allLineOffsets) { allLineOffsets.clear() }
-                    lineCache.evictAll()
+                    synchronized(allLines) { allLines.clear() }
+                    isTailTruncated = false
                     lastKnownFileSize.set(0L)
                     refreshList()
                     val msg = if (result.failures.isNotEmpty()) {
@@ -455,8 +343,8 @@ class LogViewerViewModel(application: Application) : AndroidViewModel(applicatio
                     }
                     withContext(Dispatchers.Main) { ToastUtil.showToast(context, msg) }
                 } else if (Files.clearFile(File(path))) {
-                    synchronized(allLineOffsets) { allLineOffsets.clear() }
-                    lineCache.evictAll()
+                    synchronized(allLines) { allLines.clear() }
+                    isTailTruncated = false
                     lastKnownFileSize.set(0L)
                     refreshList()
                     withContext(Dispatchers.Main) {
@@ -534,26 +422,23 @@ class LogViewerViewModel(application: Application) : AndroidViewModel(applicatio
         if (_uiState.value.autoScroll == enabled) return
         _uiState.update { it.copy(autoScroll = enabled) }
         if (enabled) viewModelScope.launch {
-            val size = _uiState.value.mappingList.size
+            val size = _uiState.value.totalCount
             if (size > 0) _scrollEvent.send(size - 1)
         }
     }
 
-    private fun closeFile() {
+    private fun stopWatcher() {
         try {
-            // updateJob?.cancel()
-            raf?.close()
-            raf = null
             fileObserver?.stopWatching()
             fileObserver = null
         } catch (e: Exception) {
-            Log.printStackTrace(tag, "closeFile failed", e)
+            Log.printStackTrace(tag, "stopWatcher failed", e)
         }
     }
 
     override fun onCleared() {
         super.onCleared()
-        closeFile()
+        stopWatcher()
         loadJob?.cancel()
         searchJob?.cancel()
         updateJob?.cancel()

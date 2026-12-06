@@ -1,11 +1,12 @@
 package com.mangi.taotaosign.ui.screen
 
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.FactCheck
@@ -38,7 +40,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -50,6 +51,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,8 +59,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mangi.taotaosign.task.D11Season
@@ -70,8 +75,8 @@ import com.mangi.taotaosign.ui.PendingRecordPresentation
 private enum class DebugTab(val label: String, val icon: ImageVector) {
     COIN("淘金币", Icons.Outlined.MonetizationOn),
     FARM("芭芭农场", Icons.Outlined.Grass),
-    D11("双11活动", Icons.Outlined.Celebration),
-    DIAGNOSTICS("核实与诊断", Icons.AutoMirrored.Outlined.FactCheck)
+    D11("双11", Icons.Outlined.Celebration),
+    DIAGNOSTICS("核实诊断", Icons.AutoMirrored.Outlined.FactCheck)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -198,309 +203,355 @@ fun ManualTaskScreen(
             if (readinessMessage.isNotBlank()) {
                 HostReadinessBanner(
                     message = readinessMessage,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                 )
             }
 
-            // 板块 FilterChip 切换栏
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                DebugTab.entries.forEach { tab ->
-                    FilterChip(
-                        selected = activeTab == tab,
-                        onClick = { activeTab = tab },
-                        label = { Text(tab.label, fontWeight = if (activeTab == tab) FontWeight.SemiBold else FontWeight.Normal) },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = tab.icon,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        },
-                        shape = RoundedCornerShape(12.dp)
-                    )
-                }
-            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                when (activeTab) {
-                    DebugTab.COIN -> {
-                        item {
-                            BoardDebugHeaderCard(
-                                title = "淘金币 · 场景 2141",
-                                subtitle = "只读查询当前浏览任务进度，支持针对单个未完成任务单独运行或跑一轮淘金币。",
-                                state = taskStates[CustomTask.COIN_TASK.name] ?: "IDLE",
-                                queryLabel = if (coinListBusy) "查询中…" else "查询淘金币列表",
-                                queryBusy = coinListBusy,
-                                onQueryClick = onCoinListRefresh,
-                                roundLabel = "运行淘金币一轮",
-                                onRoundClick = { onTaskClick(CustomTask.COIN_TASK, emptyMap()) }
-                            )
-                        }
-                        if (coinRows.isEmpty()) {
-                            item {
-                                EmptyDebugHintCard("点击上方「查询淘金币列表」读取当前账号的可运行浏览任务。")
-                            }
-                        } else {
-                            items(coinRows) { row ->
-                                ReadOnlyTaskRow(row, coinListBusy, CustomTask.COIN_SINGLE_SELECTED, onTaskClick)
-                            }
-                        }
-                    }
-
-                    DebugTab.FARM -> {
-                        item {
-                            BoardDebugHeaderCard(
-                                title = "芭芭农场 · 场景 5387",
-                                subtitle = "只读查询农场浏览任务进度，支持单任务排查、专项子任务或跑一轮芭芭农场。",
-                                state = taskStates[CustomTask.FARM_TASK.name] ?: "IDLE",
-                                queryLabel = if (farmListBusy) "查询中…" else "查询农场列表",
-                                queryBusy = farmListBusy,
-                                onQueryClick = onFarmListRefresh,
-                                roundLabel = "运行农场一轮",
-                                onRoundClick = { onTaskClick(CustomTask.FARM_TASK, emptyMap()) }
-                            )
-                        }
-                        item {
-                            DebugSectionHeader("农场专项子任务")
-                        }
-                        item {
-                            ElevatedCard(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(20.dp),
-                                colors = CardDefaults.elevatedCardColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                                ),
-                                elevation = CardDefaults.elevatedCardElevation(defaultElevation = 1.dp)
-                            ) {
-                                Column {
-                                    SubTaskActionRow(
-                                        icon = Icons.Outlined.Pets,
-                                        task = CustomTask.FARM_RABBIT,
-                                        state = taskStates[CustomTask.FARM_RABBIT.name] ?: "IDLE",
-                                        onRun = { onTaskClick(CustomTask.FARM_RABBIT, emptyMap()) }
-                                    )
-                                    HorizontalDivider(
-                                        modifier = Modifier.padding(horizontal = 16.dp),
-                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                                    )
-                                    SubTaskActionRow(
-                                        icon = Icons.AutoMirrored.Outlined.MenuBook,
-                                        task = CustomTask.FARM_NOVEL,
-                                        state = taskStates[CustomTask.FARM_NOVEL.name] ?: "IDLE",
-                                        onRun = { onTaskClick(CustomTask.FARM_NOVEL, emptyMap()) }
-                                    )
+            // 左侧纵向板块分类栏 + 右侧内容区
+            Row(modifier = Modifier.fillMaxSize()) {
+                Surface(
+                    modifier = Modifier
+                        .width(82.dp)
+                        .fillMaxHeight(),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 6.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        DebugTab.entries.forEach { tab ->
+                            val selected = activeTab == tab
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable { activeTab = tab },
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.secondaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerLow
+                                },
+                                contentColor = if (selected) {
+                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
                                 }
-                            }
-                        }
-                        item {
-                            DebugSectionHeader("浏览任务列表")
-                        }
-                        if (farmRows.isEmpty()) {
-                            item {
-                                EmptyDebugHintCard("点击上方「查询农场列表」读取当前账号的芭芭农场浏览任务。")
-                            }
-                        } else {
-                            items(farmRows) { row ->
-                                ReadOnlyTaskRow(row, farmListBusy, CustomTask.FARM_SINGLE_SELECTED, onTaskClick)
-                            }
-                        }
-                    }
-
-                    DebugTab.D11 -> {
-                        if (!d11Open) {
-                            item {
-                                Surface(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
-                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(Icons.Outlined.Info, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text(
-                                            "当前非双11活动期（10–11月开放），此处仅保留手动排查入口。",
-                                            style = MaterialTheme.typography.bodySmall
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        item {
-                            BoardDebugHeaderCard(
-                                title = "双11活动任务",
-                                subtitle = "只读查询入口场景进度，不自动执行或领奖；切换淘宝账号后请重新查询。",
-                                state = taskStates[CustomTask.D11_TASK.name] ?: "IDLE",
-                                queryLabel = if (d11Loading) "查询中…" else "查询 / 刷新列表",
-                                queryBusy = d11Loading,
-                                onQueryClick = onD11QueryClick,
-                                roundLabel = "运行双11一轮",
-                                onRoundClick = { onTaskClick(CustomTask.D11_TASK, emptyMap()) }
-                            )
-                        }
-                        val messageRows = progressRows.filter { it.kind == "message" }
-                        if (messageRows.isNotEmpty()) {
-                            item {
-                                InfoBannerCard(messageRows.joinToString("\n") { it.title })
-                            }
-                        }
-                        if (progressRows.any { it.kind == "task" }) {
-                            item {
-                                Text(
-                                    "提示：奖励状态不代表实际到账，到账请以淘宝明细为准。",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 4.dp)
-                                )
-                            }
-                        }
-                        val detailRows = progressRows.filterNot { it.kind == "message" }
-                        if (detailRows.isEmpty() && messageRows.isEmpty()) {
-                            item {
-                                EmptyDebugHintCard("点击上方「查询 / 刷新列表」查看双11任务与档位状态。")
-                            }
-                        } else {
-                            items(detailRows) { row ->
-                                D11DebugRow(row, d11Loading, onTaskClick)
-                            }
-                        }
-                    }
-
-                    DebugTab.DIAGNOSTICS -> {
-                        item {
-                            ElevatedCard(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(20.dp),
-                                colors = CardDefaults.elevatedCardColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                                ),
-                                elevation = CardDefaults.elevatedCardElevation(defaultElevation = 1.dp)
                             ) {
                                 Column(
-                                    modifier = Modifier.padding(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 12.dp, horizontal = 4.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    Text("待核实记录与结算证据", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                    Text(
-                                        "为防重复提交，待核实任务不会自动重发。解除前请先在淘宝核对当前账号明细。",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    Icon(
+                                        imageVector = tab.icon,
+                                        contentDescription = tab.label,
+                                        tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp)
                                     )
-                                    Row(
+                                    Text(
+                                        text = tab.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    when (activeTab) {
+                        DebugTab.COIN -> {
+                            item {
+                                BoardDebugHeaderCard(
+                                    title = "淘金币 · 场景 2141",
+                                    subtitle = "只读查询当前浏览任务进度，支持针对单个未完成任务单独运行或跑一轮淘金币。",
+                                    state = taskStates[CustomTask.COIN_TASK.name] ?: "IDLE",
+                                    queryLabel = if (coinListBusy) "查询中…" else "查询列表",
+                                    queryBusy = coinListBusy,
+                                    onQueryClick = onCoinListRefresh,
+                                    roundLabel = "运行一轮",
+                                    onRoundClick = { onTaskClick(CustomTask.COIN_TASK, emptyMap()) }
+                                )
+                            }
+                            if (coinRows.isEmpty()) {
+                                item {
+                                    EmptyDebugHintCard("点击上方「查询列表」读取当前账号的淘金币可运行浏览任务。")
+                                }
+                            } else {
+                                items(coinRows) { row ->
+                                    ReadOnlyTaskRow(row, coinListBusy, CustomTask.COIN_SINGLE_SELECTED, onTaskClick)
+                                }
+                            }
+                        }
+
+                        DebugTab.FARM -> {
+                            item {
+                                BoardDebugHeaderCard(
+                                    title = "芭芭农场 · 场景 5387",
+                                    subtitle = "只读查询农场浏览任务进度，支持单任务排查、专项子任务或跑一轮芭芭农场。",
+                                    state = taskStates[CustomTask.FARM_TASK.name] ?: "IDLE",
+                                    queryLabel = if (farmListBusy) "查询中…" else "查询列表",
+                                    queryBusy = farmListBusy,
+                                    onQueryClick = onFarmListRefresh,
+                                    roundLabel = "运行一轮",
+                                    onRoundClick = { onTaskClick(CustomTask.FARM_TASK, emptyMap()) }
+                                )
+                            }
+                            item {
+                                DebugSectionHeader("农场专项子任务")
+                            }
+                            item {
+                                ElevatedCard(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(18.dp),
+                                    colors = CardDefaults.elevatedCardColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                                    ),
+                                    elevation = CardDefaults.elevatedCardElevation(defaultElevation = 1.dp)
+                                ) {
+                                    Column {
+                                        SubTaskActionRow(
+                                            icon = Icons.Outlined.Pets,
+                                            task = CustomTask.FARM_RABBIT,
+                                            state = taskStates[CustomTask.FARM_RABBIT.name] ?: "IDLE",
+                                            onRun = { onTaskClick(CustomTask.FARM_RABBIT, emptyMap()) }
+                                        )
+                                        HorizontalDivider(
+                                            modifier = Modifier.padding(horizontal = 14.dp),
+                                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                        )
+                                        SubTaskActionRow(
+                                            icon = Icons.AutoMirrored.Outlined.MenuBook,
+                                            task = CustomTask.FARM_NOVEL,
+                                            state = taskStates[CustomTask.FARM_NOVEL.name] ?: "IDLE",
+                                            onRun = { onTaskClick(CustomTask.FARM_NOVEL, emptyMap()) }
+                                        )
+                                    }
+                                }
+                            }
+                            item {
+                                DebugSectionHeader("浏览任务列表")
+                            }
+                            if (farmRows.isEmpty()) {
+                                item {
+                                    EmptyDebugHintCard("点击上方「查询列表」读取当前账号的芭芭农场浏览任务。")
+                                }
+                            } else {
+                                items(farmRows) { row ->
+                                    ReadOnlyTaskRow(row, farmListBusy, CustomTask.FARM_SINGLE_SELECTED, onTaskClick)
+                                }
+                            }
+                        }
+
+                        DebugTab.D11 -> {
+                            if (!d11Open) {
+                                item {
+                                    Surface(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                                     ) {
-                                        FilledTonalButton(
-                                            onClick = onPendingRefresh,
-                                            enabled = !pendingBusy,
-                                            modifier = Modifier.weight(1f),
-                                            shape = RoundedCornerShape(12.dp)
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Text(if (pendingBusy) "查询中…" else "查询待核实", fontSize = 13.sp)
-                                        }
-                                        OutlinedButton(
-                                            onClick = onEvidenceRefresh,
-                                            enabled = !evidenceBusy,
-                                            modifier = Modifier.weight(1f),
-                                            shape = RoundedCornerShape(12.dp)
-                                        ) {
-                                            Text(if (evidenceBusy) "查询中…" else "查询结算证据", fontSize = 13.sp)
-                                        }
-                                    }
-                                    if (pendingMessage.isNotBlank()) {
-                                        Text(
-                                            pendingMessage,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                    }
-                                    if (evidenceMessage.isNotBlank()) {
-                                        Text(
-                                            evidenceMessage,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.secondary
-                                        )
-                                    }
-                                    evidenceEntries.forEach { entry ->
-                                        Surface(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            shape = RoundedCornerShape(12.dp),
-                                            color = MaterialTheme.colorScheme.surfaceContainer
-                                        ) {
+                                            Icon(Icons.Outlined.Info, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(8.dp))
                                             Text(
-                                                entry,
-                                                modifier = Modifier.padding(12.dp),
+                                                "当前非双11活动期（10–11月开放），仅保留手动排查入口。",
                                                 style = MaterialTheme.typography.bodySmall
                                             )
                                         }
                                     }
-                                    pendingEntries.forEach { entry ->
-                                        PendingRecordPresentation.parse(entry)?.let { record ->
-                                            val date = if (record.timestamp > 0) {
-                                                java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.CHINA)
-                                                    .format(java.util.Date(record.timestamp))
-                                            } else "时间未知"
+                                }
+                            }
+                            item {
+                                BoardDebugHeaderCard(
+                                    title = "双11活动任务",
+                                    subtitle = "只读查询入口场景进度，不自动执行或领奖；切换淘宝账号后请重新查询。",
+                                    state = taskStates[CustomTask.D11_TASK.name] ?: "IDLE",
+                                    queryLabel = if (d11Loading) "查询中…" else "查询列表",
+                                    queryBusy = d11Loading,
+                                    onQueryClick = onD11QueryClick,
+                                    roundLabel = "运行一轮",
+                                    onRoundClick = { onTaskClick(CustomTask.D11_TASK, emptyMap()) }
+                                )
+                            }
+                            val messageRows = progressRows.filter { it.kind == "message" }
+                            if (messageRows.isNotEmpty()) {
+                                item {
+                                    InfoBannerCard(messageRows.joinToString("\n") { it.title })
+                                }
+                            }
+                            if (progressRows.any { it.kind == "task" }) {
+                                item {
+                                    Text(
+                                        "提示：奖励状态不代表实际到账，到账请以淘宝明细为准。",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 4.dp)
+                                    )
+                                }
+                            }
+                            val detailRows = progressRows.filterNot { it.kind == "message" }
+                            if (detailRows.isEmpty() && messageRows.isEmpty()) {
+                                item {
+                                    EmptyDebugHintCard("点击上方「查询列表」查看双11任务与档位状态。")
+                                }
+                            } else {
+                                items(detailRows) { row ->
+                                    D11DebugRow(row, d11Loading, onTaskClick)
+                                }
+                            }
+                        }
+
+                        DebugTab.DIAGNOSTICS -> {
+                            item {
+                                ElevatedCard(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(18.dp),
+                                    colors = CardDefaults.elevatedCardColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                                    ),
+                                    elevation = CardDefaults.elevatedCardElevation(defaultElevation = 1.dp)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Text("待核实记录与结算证据", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                        Text(
+                                            "为防重复提交，待核实任务不会自动重发。解除前请先在淘宝核对当前账号明细。",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            FilledTonalButton(
+                                                onClick = onPendingRefresh,
+                                                enabled = !pendingBusy,
+                                                modifier = Modifier.weight(1f),
+                                                shape = RoundedCornerShape(12.dp),
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                                            ) {
+                                                Text(if (pendingBusy) "查询中…" else "待核实", fontSize = 12.sp, maxLines = 1)
+                                            }
+                                            OutlinedButton(
+                                                onClick = onEvidenceRefresh,
+                                                enabled = !evidenceBusy,
+                                                modifier = Modifier.weight(1f),
+                                                shape = RoundedCornerShape(12.dp),
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                                            ) {
+                                                Text(if (evidenceBusy) "查询中…" else "结算证据", fontSize = 12.sp, maxLines = 1)
+                                            }
+                                        }
+                                        if (pendingMessage.isNotBlank()) {
+                                            Text(
+                                                pendingMessage,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                        if (evidenceMessage.isNotBlank()) {
+                                            Text(
+                                                evidenceMessage,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.secondary
+                                            )
+                                        }
+                                        evidenceEntries.forEach { entry ->
                                             Surface(
                                                 modifier = Modifier.fillMaxWidth(),
-                                                shape = RoundedCornerShape(14.dp),
+                                                shape = RoundedCornerShape(12.dp),
                                                 color = MaterialTheme.colorScheme.surfaceContainer
                                             ) {
-                                                Column(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .padding(12.dp),
-                                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                                Text(
+                                                    entry,
+                                                    modifier = Modifier.padding(12.dp),
+                                                    style = MaterialTheme.typography.bodySmall
+                                                )
+                                            }
+                                        }
+                                        pendingEntries.forEach { entry ->
+                                            PendingRecordPresentation.parse(entry)?.let { record ->
+                                                val date = if (record.timestamp > 0) {
+                                                    java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.CHINA)
+                                                        .format(java.util.Date(record.timestamp))
+                                                } else "时间未知"
+                                                Surface(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    shape = RoundedCornerShape(14.dp),
+                                                    color = MaterialTheme.colorScheme.surfaceContainer
                                                 ) {
-                                                    Row(
-                                                        modifier = Modifier.fillMaxWidth(),
-                                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                                        verticalAlignment = Alignment.CenterVertically
+                                                    Column(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(12.dp),
+                                                        verticalArrangement = Arrangement.spacedBy(4.dp)
                                                     ) {
-                                                        Text(
-                                                            "${record.category} · 场景 ${record.scene} · 任务 ${record.task}",
-                                                            style = MaterialTheme.typography.labelLarge,
-                                                            fontWeight = FontWeight.SemiBold
-                                                        )
-                                                        Text(
-                                                            date,
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                        )
-                                                    }
-                                                    Text(
-                                                        "${record.status} · 编号 ${record.id.take(12)}…",
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = MaterialTheme.colorScheme.primary
-                                                    )
-                                                    Text(record.reason, style = MaterialTheme.typography.bodySmall)
-                                                    Text(
-                                                        "请求：${record.request} · 进度：${record.progress} · 到账：${record.credit}",
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                    )
-                                                    if (record.canRelease) {
                                                         Row(
                                                             modifier = Modifier.fillMaxWidth(),
-                                                            horizontalArrangement = Arrangement.End
+                                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                                            verticalAlignment = Alignment.CenterVertically
                                                         ) {
-                                                            TextButton(
-                                                                onClick = { selectedPending = record.id },
-                                                                enabled = !pendingBusy
+                                                            Text(
+                                                                "${record.category} · 场景 ${record.scene}",
+                                                                style = MaterialTheme.typography.labelLarge,
+                                                                fontWeight = FontWeight.SemiBold
+                                                            )
+                                                            Text(
+                                                                date,
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                            )
+                                                        }
+                                                        Text(
+                                                            "任务 ${record.task} · ${record.status}",
+                                                            style = MaterialTheme.typography.bodySmall,
+                                                            color = MaterialTheme.colorScheme.primary
+                                                        )
+                                                        Text(record.reason, style = MaterialTheme.typography.bodySmall)
+                                                        Text(
+                                                            "请求：${record.request} · 进度：${record.progress} · 到账：${record.credit}",
+                                                            style = MaterialTheme.typography.bodySmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                        if (record.canRelease) {
+                                                            Row(
+                                                                modifier = Modifier.fillMaxWidth(),
+                                                                horizontalArrangement = Arrangement.End
                                                             ) {
-                                                                Text("核对后解除", color = MaterialTheme.colorScheme.error)
+                                                                TextButton(
+                                                                    onClick = { selectedPending = record.id },
+                                                                    enabled = !pendingBusy
+                                                                ) {
+                                                                    Text("核对后解除", color = MaterialTheme.colorScheme.error)
+                                                                }
                                                             }
                                                         }
                                                     }
@@ -510,52 +561,52 @@ fun ManualTaskScreen(
                                     }
                                 }
                             }
-                        }
-                        item {
-                            ElevatedCard(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(20.dp),
-                                colors = CardDefaults.elevatedCardColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                                ),
-                                elevation = CardDefaults.elevatedCardElevation(defaultElevation = 1.dp)
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                            item {
+                                ElevatedCard(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(18.dp),
+                                    colors = CardDefaults.elevatedCardColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                                    ),
+                                    elevation = CardDefaults.elevatedCardElevation(defaultElevation = 1.dp)
                                 ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(
-                                            Icons.Outlined.VerifiedUser,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text("宿主通信通道验证", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                    }
-                                    Text(
-                                        "用于测试应用与淘宝宿主模块之间的 Activity 指令回执是否正常。",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    FilledTonalButton(
-                                        onClick = onProbeClick,
-                                        shape = RoundedCornerShape(12.dp)
+                                    Column(
+                                        modifier = Modifier.padding(14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
-                                        Text("验证 Activity 指令通道")
-                                    }
-                                    if (probeMessage.isNotBlank()) {
-                                        Surface(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            shape = RoundedCornerShape(12.dp),
-                                            color = MaterialTheme.colorScheme.surfaceContainer
-                                        ) {
-                                            Text(
-                                                probeMessage,
-                                                modifier = Modifier.padding(12.dp),
-                                                style = MaterialTheme.typography.bodySmall
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(
+                                                Icons.Outlined.VerifiedUser,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(18.dp)
                                             )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text("宿主通信通道验证", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                        }
+                                        Text(
+                                            "用于测试应用与淘宝宿主模块之间的 Activity 指令回执是否正常。",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        FilledTonalButton(
+                                            onClick = onProbeClick,
+                                            shape = RoundedCornerShape(12.dp)
+                                        ) {
+                                            Text("验证 Activity 指令通道", fontSize = 13.sp)
+                                        }
+                                        if (probeMessage.isNotBlank()) {
+                                            Surface(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                shape = RoundedCornerShape(12.dp),
+                                                color = MaterialTheme.colorScheme.surfaceContainer
+                                            ) {
+                                                Text(
+                                                    probeMessage,
+                                                    modifier = Modifier.padding(12.dp),
+                                                    style = MaterialTheme.typography.bodySmall
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -626,7 +677,7 @@ private fun BoardDebugHeaderCard(
         elevation = CardDefaults.elevatedCardElevation(defaultElevation = 1.dp)
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
@@ -634,7 +685,15 @@ private fun BoardDebugHeaderCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.width(6.dp))
                 TaskStateBadge(state)
             }
             Text(
@@ -644,26 +703,28 @@ private fun BoardDebugHeaderCard(
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 FilledTonalButton(
                     onClick = onQueryClick,
                     enabled = !queryBusy,
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
                 ) {
-                    Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(17.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(queryLabel, fontSize = 13.sp)
+                    Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(queryLabel, fontSize = 12.sp, maxLines = 1)
                 }
                 Button(
                     onClick = onRoundClick,
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
                 ) {
-                    Icon(Icons.Outlined.PlayArrow, contentDescription = null, modifier = Modifier.size(17.dp))
+                    Icon(Icons.Outlined.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text(roundLabel, fontSize = 13.sp)
+                    Text(roundLabel, fontSize = 12.sp, maxLines = 1)
                 }
             }
         }
