@@ -269,6 +269,7 @@ fun LogViewerScreen(
                                     "d11.log" -> "双11活动日志"
                                     "other.log" -> "其他日志"
                                     "capture.log" -> "SPY抓包日志"
+                                    "manual_capture.log" -> "完整手动抓包日志"
                                     "error.log" -> "错误日志"
                                     "record.log" -> "全部运行日志"
                                     "debug.log" -> "调试日志"

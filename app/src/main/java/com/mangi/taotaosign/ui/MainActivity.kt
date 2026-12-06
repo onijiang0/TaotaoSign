@@ -131,6 +131,7 @@ class MainActivity : ComponentActivity() {
         data object OpenDebugLog : MainUiEvent()
         data class ToggleIconHidden(val isHidden: Boolean) : MainUiEvent()
         data object OpenCaptureLog : MainUiEvent()
+        data object OpenManualCaptureLog : MainUiEvent()
         data object OpenExtend : MainUiEvent()
         data object OpenGlobalSettings : MainUiEvent()
         data object ManualTrigger : MainUiEvent()
@@ -166,6 +167,7 @@ class MainActivity : ComponentActivity() {
             }
 
             MainUiEvent.OpenCaptureLog -> openLogFile(Files.getCaptureLogFile(), "SPY抓包日志")
+            MainUiEvent.OpenManualCaptureLog -> openLogFile(Files.getManualCaptureLogFile(), "完整手动抓包日志")
             MainUiEvent.OpenExtend -> startActivity(Intent(this, ExtendActivity::class.java))
             MainUiEvent.OpenGlobalSettings -> startActivity(Intent(this, SettingActivity::class.java))
             MainUiEvent.ManualTrigger -> triggerRound(CustomTask.ALL_TASKS)

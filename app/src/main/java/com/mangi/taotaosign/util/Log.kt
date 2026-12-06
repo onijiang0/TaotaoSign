@@ -26,6 +26,7 @@ object Log {
     private val OTHER_LOGGER: Logger
     private val ERROR_LOGGER: Logger
     private val CAPTURE_LOGGER: Logger
+    private val MANUAL_CAPTURE_LOGGER: Logger
 
     init {
         // 🔥 1. 立即初始化 Logcat，确保在任何 Context 到来之前控制台可用
@@ -40,6 +41,7 @@ object Log {
         OTHER_LOGGER = LoggerFactory.getLogger("other")
         ERROR_LOGGER = LoggerFactory.getLogger("error")
         CAPTURE_LOGGER = LoggerFactory.getLogger("capture")
+        MANUAL_CAPTURE_LOGGER = LoggerFactory.getLogger("manual_capture")
     }
 
     /**
@@ -168,6 +170,13 @@ object Log {
     @JvmStatic
     fun capture(tag: String, msg: String) {
         capture("[$tag]: $msg")
+    }
+
+    /** 仅写入独立纯手动抓包日志（manual_capture.log），不包含自动任务日志，也不重复写入 record.log。 */
+    @JvmStatic
+    fun manualCapture(msg: String) {
+        if (com.mangi.taotaosign.hook.rpc.debug.CoinSensitiveCaptureGuard.shouldSuppress(msg)) return
+        MANUAL_CAPTURE_LOGGER.info("$DEFAULT_TAG{}", msg)
     }
 
     fun d(tag: String, msg: String) {

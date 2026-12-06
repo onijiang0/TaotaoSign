@@ -21,6 +21,7 @@ import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -77,6 +78,16 @@ fun LogsContent(
             captureFileSummary(File(Files.LOG_DIR, Files.getLogFile("capture")))
         }
     }
+    val manualCaptureSummary by produceState("正在核对纯手动抓包…", refreshKey) {
+        value = withContext(Dispatchers.IO) {
+            val file = File(Files.LOG_DIR, Files.getLogFile("manual_capture"))
+            if (!file.exists()) {
+                "纯手动抓包（不含自动任务）· 需开启完整本地抓包"
+            } else {
+                "纯手动 · ${captureFileSummary(file)}"
+            }
+        }
+    }
     var showClearDialog by remember { mutableStateOf(false) }
 
     LazyColumn(
@@ -101,6 +112,16 @@ fun LogsContent(
                     subtitle = captureSummary,
                     icon = Icons.Rounded.History,
                     onClick = { onEvent(MainActivity.MainUiEvent.OpenCaptureLog) }
+                )
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                )
+                LogGroupRow(
+                    title = "完整手动抓包日志",
+                    subtitle = manualCaptureSummary,
+                    icon = Icons.Rounded.TouchApp,
+                    onClick = { onEvent(MainActivity.MainUiEvent.OpenManualCaptureLog) }
                 )
             }
         }

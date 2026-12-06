@@ -18,7 +18,7 @@ object Logback {
     // 定义所有 Logger 的名称
     val LOG_NAMES = listOf(
         "runtime", "system", "record", "debug", "coin",
-        "farm", "d11", "other", "error", "capture", "captcha"
+        "farm", "d11", "other", "error", "capture", "manual_capture", "captcha"
     )
 
     /**

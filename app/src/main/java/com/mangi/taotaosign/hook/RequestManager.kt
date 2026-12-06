@@ -71,9 +71,9 @@ object RequestManager {
 
         if (isCircuitOpen()) return ""
 
-        // 3. 执行请求
+        // 3. 执行请求（标记为自动任务流量，避免混入纯手动抓包日志）
         val result = try {
-            block(bridge)
+            AutomatedTrafficGuard.runAutomated(methodLog) { block(bridge) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {

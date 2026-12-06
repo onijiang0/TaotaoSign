@@ -18,7 +18,13 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import org.json.JSONArray
 import org.json.JSONObject
@@ -30,6 +36,8 @@ import java.util.Locale
  * 淘金币任务模块 (ModelTask)
  */
 class CoinTask : ModelTask() {
+
+    internal enum class SignReceipt { CONFIRMED, REPEAT, GATEWAY_EMPTY_DATA, UNCONFIRMED }
 
     companion object {
         private const val TAG = "CoinTask"
@@ -55,6 +63,38 @@ class CoinTask : ModelTask() {
 
         private fun logCoin(msg: String) = Log.coin(TAG, msg)
         private fun logCoinWarn(msg: String) = Log.coin(TAG, "⚠️ $msg")
+
+        internal fun classifySignResponse(resp: String): SignReceipt {
+            if (resp.isBlank()) return SignReceipt.UNCONFIRMED
+            val lower = resp.lowercase(Locale.ROOT)
+            if (lower.contains("repeat") || lower.contains("already") || resp.contains("已签到")) {
+                return SignReceipt.REPEAT
+            }
+            if (BusinessReceipt.isConfirmed(resp)) {
+                return SignReceipt.CONFIRMED
+            }
+            val root = try {
+                Json.parseToJsonElement(resp) as? JsonObject
+            } catch (_: Throwable) {
+                null
+            } ?: return SignReceipt.UNCONFIRMED
+            val ret = root["ret"] as? JsonArray
+            val retSuccess = ret != null && ret.isNotEmpty() && ret.all { elem ->
+                val code = (elem as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+                code != null && (code.equals("SUCCESS", true) || code.startsWith("SUCCESS::", true))
+            }
+            if (!retSuccess) return SignReceipt.UNCONFIRMED
+            val data = root["data"] as? JsonObject
+            if (data == null || data.isEmpty()) return SignReceipt.GATEWAY_EMPTY_DATA
+            val errorCode = (data["errorCode"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+            val isSuccess = (data["isSuccess"] as? JsonPrimitive)?.booleanOrNull
+            if (errorCode.isNotEmpty() && !errorCode.equals("success", true)) return SignReceipt.UNCONFIRMED
+            if (isSuccess == false) return SignReceipt.UNCONFIRMED
+            // mtop.coingame.collect.reward v3.0 成功时返回 coinBallNum / rewardAmount 等业务载荷而不带 isSuccess
+            val hasSignPayload = listOf("coinBallNum", "rewardAmount", "collectSuccess", "coinAmount", "signReward")
+                .any { key -> data.containsKey(key) }
+            return if (hasSignPayload) SignReceipt.CONFIRMED else SignReceipt.UNCONFIRMED
+        }
 
         internal fun buildSignRequestData(asac: String): String {
             val innerParams = buildJsonObject {
@@ -190,24 +230,23 @@ class CoinTask : ModelTask() {
                 logCoinFailure("淘金币签到：网络不可用(${RequestManager.lastResponseRetCode()})，请求未发出")
                 return
             }
-            val sJson = try { JSONObject(resp) } catch (_: Throwable) { null }
-            val sData = sJson?.optJSONObject("data")
-            val isRepeat = resp.contains("repeat") || resp.contains("repeat_sign") || resp.contains("已签到") || resp.contains("ALREADY")
-            val isSuccess = isBizSuccess(resp) && !isRepeat
-            val isGatewaySuccessEmptyData = sJson != null && resp.contains("SUCCESS") && (sData == null || sData.length() == 0)
-
-            if (isSuccess) {
-                Status.setFlagToday(key)
-                journal.resolveForActiveRun(account, "coin-sign", "daily", "sign")
-                logCoin("✅ 淘金币签到请求成功，$ACTUAL_CREDIT_NOTICE")
-            } else if (isRepeat) {
-                Status.setFlagToday(key)
-                journal.resolveForActiveRun(account, "coin-sign", "daily", "sign")
-                logCoin("ℹ️ 淘金币今日已签到过(无需重复签到)")
-            } else if (isGatewaySuccessEmptyData) {
-                logCoinFailure("淘金币签到请求已提交，网关返回成功但业务数据为空，结果待核实（未重复发送）")
-            } else {
-                logCoinFailure("淘金币签到未确认: " + (if (resp.length > 80) resp.substring(0, 80) else resp))
+            when (classifySignResponse(resp)) {
+                SignReceipt.CONFIRMED -> {
+                    Status.setFlagToday(key)
+                    journal.resolveForActiveRun(account, "coin-sign", "daily", "sign")
+                    logCoin("✅ 淘金币签到请求成功，$ACTUAL_CREDIT_NOTICE")
+                }
+                SignReceipt.REPEAT -> {
+                    Status.setFlagToday(key)
+                    journal.resolveForActiveRun(account, "coin-sign", "daily", "sign")
+                    logCoin("ℹ️ 淘金币今日已签到过(无需重复签到)")
+                }
+                SignReceipt.GATEWAY_EMPTY_DATA -> {
+                    logCoinFailure("淘金币签到请求已提交，网关返回成功但业务数据为空，结果待核实（未重复发送）")
+                }
+                SignReceipt.UNCONFIRMED -> {
+                    logCoinFailure("淘金币签到未确认: " + (if (resp.length > 80) resp.substring(0, 80) else resp))
+                }
             }
         } catch (e: Throwable) {
             logCoinError("淘金币签到异常: ${e.message}")

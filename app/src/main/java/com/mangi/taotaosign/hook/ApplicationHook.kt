@@ -727,7 +727,11 @@ class ApplicationHook {
                                     CaptureSession.sync(isDebug)
                                     val sanitizedData = maskToken(data)
                                     val safeData = if (isDebug) sanitizedData else sanitizedData.take(300)
-                                    Log.capture("[SPY-REQ] $api $safeData")
+                                    val line = "[SPY-REQ] $api $safeData"
+                                    Log.capture(line)
+                                    if (isDebug && !AutomatedTrafficGuard.isAutomatedTraffic(api)) {
+                                        Log.manualCapture(line)
+                                    }
                                 }
 
                             }
@@ -795,7 +799,11 @@ class ApplicationHook {
                                     CaptureSession.sync(isDebug)
                                     val sanitizedBody = maskToken(body)
                                     val safeBody = if (isDebug) sanitizedBody else sanitizedBody.take(maxLen)
-                                    Log.capture("[SPY-RESP] $api $safeBody")
+                                    val line = "[SPY-RESP] $api $safeBody"
+                                    Log.capture(line)
+                                    if (isDebug && !AutomatedTrafficGuard.isAutomatedTraffic(api)) {
+                                        Log.manualCapture(line)
+                                    }
                                 }
 
                             }
@@ -881,7 +889,11 @@ class ApplicationHook {
                         if (!isSpyDuplicate(spyRespDedup, dedupKey)) {
                             CaptureSession.sync(debugMode.value)
                             val sanitizedBody = maskToken(body)
-                            Log.capture("[SPY-RESP] $api ${if (debugMode.value) sanitizedBody else sanitizedBody.take(maxLen)}")
+                            val line = "[SPY-RESP] $api ${if (debugMode.value) sanitizedBody else sanitizedBody.take(maxLen)}"
+                            Log.capture(line)
+                            if (debugMode.value && !AutomatedTrafficGuard.isAutomatedTraffic(api)) {
+                                Log.manualCapture(line)
+                            }
                             AriverRuntimeDiagnostic.countResponse(ResponseCaptureCounters.Stage.LOGGED)
                         } else {
                             AriverRuntimeDiagnostic.countResponse(ResponseCaptureCounters.Stage.DUPLICATE)
@@ -908,7 +920,11 @@ class ApplicationHook {
                         val intent = param.args.firstOrNull() as? Intent ?: return
                         CaptureSession.sync(true)
                         val url = intent.dataString?.let(CapturePrivacy::sanitize) ?: "[无数据地址]"
-                        Log.capture("[SPY-JUMP] ${param.thisObject.javaClass.name} -> $url")
+                        val line = "[SPY-JUMP] ${param.thisObject.javaClass.name} -> $url"
+                        Log.capture(line)
+                        if (!AutomatedTrafficGuard.isAutomatedTraffic()) {
+                            Log.manualCapture(line)
+                        }
                     } catch (_: Throwable) { }
                 }
             })
@@ -918,7 +934,11 @@ class ApplicationHook {
                         if (!debugMode.value || param.hasThrowable()) return
                         val url = param.args.firstOrNull() as? String ?: return
                         CaptureSession.sync(true)
-                        Log.capture("[SPY-WEBVIEW] ${CapturePrivacy.sanitize(url)}")
+                        val line = "[SPY-WEBVIEW] ${CapturePrivacy.sanitize(url)}"
+                        Log.capture(line)
+                        if (!AutomatedTrafficGuard.isAutomatedTraffic()) {
+                            Log.manualCapture(line)
+                        }
                     } catch (_: Throwable) { }
                 }
             })

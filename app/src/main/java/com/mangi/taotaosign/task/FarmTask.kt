@@ -1844,6 +1844,13 @@ class FarmTask : ModelTask() {
                     pendingJournal.resolveForActiveRun(pendingAccount, "farm", sceneId, did)
                     logFarm("🎯 农场任务[$title] 已达今日上限(REACH_UPPER_LIMIT)，按完成处理")
                     break
+                } else if (errorCode.contains("FROM_FILTER_NOT_HIT", ignoreCase = true) ||
+                    errorMsg.contains("FROM_FILTER_NOT_HIT", ignoreCase = true)
+                ) {
+                    Status.setFlagToday("farm::reject::$sceneId::$did")
+                    pendingJournal.resolveForActiveRun(pendingAccount, "farm", sceneId, did)
+                    logFarm("ℹ️ 农场任务[$title] 服务端来源过滤限制(FROM_FILTER_NOT_HIT)，今日跳过")
+                    break
                 } else {
                     if (errorCode.isBlank() && errorMsg.isBlank() && RequestManager.wasLastRequestUnsentNetworkError()) {
                         pendingJournal.resolveForActiveRun(pendingAccount, "farm", sceneId, did)

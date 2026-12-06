@@ -32,4 +32,18 @@ class CoinSignRequestTest {
         assertEquals("tbHome", params["hd_from"]?.jsonPrimitive?.content)
         assertEquals("1007.home_icon.lingjb.d", params["scm"]?.jsonPrimitive?.content)
     }
+
+    @Test fun classifiesCoinBallNumSuccessEmptyDataAndRepeatResponses() {
+        val v3Success = """{"api":"mtop.coingame.collect.reward","data":{"coinBallNum":"1","extraData":{"coin":"15"}},"ret":["SUCCESS::调用成功"],"v":"3.0"}"""
+        assertEquals(CoinTask.SignReceipt.CONFIRMED, CoinTask.classifySignResponse(v3Success))
+
+        val emptyData = """{"api":"mtop.coingame.collect.reward","data":{},"ret":["SUCCESS::调用成功"],"v":"3.0"}"""
+        assertEquals(CoinTask.SignReceipt.GATEWAY_EMPTY_DATA, CoinTask.classifySignResponse(emptyData))
+
+        val repeat = """{"api":"mtop.coingame.collect.reward","data":{"errorCode":"repeat_sign"},"ret":["SUCCESS::调用成功"],"v":"3.0"}"""
+        assertEquals(CoinTask.SignReceipt.REPEAT, CoinTask.classifySignResponse(repeat))
+
+        val bizFailure = """{"api":"mtop.coingame.collect.reward","data":{"coinBallNum":"1","isSuccess":false},"ret":["SUCCESS::调用成功"],"v":"3.0"}"""
+        assertEquals(CoinTask.SignReceipt.UNCONFIRMED, CoinTask.classifySignResponse(bizFailure))
+    }
 }

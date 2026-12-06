@@ -266,6 +266,9 @@ object Files {
     fun getCaptureLogFile(): File = ensureLogFile(getLogFile("capture"))
 
     @JvmStatic
+    fun getManualCaptureLogFile(): File = ensureLogFile(getLogFile("manual_capture"))
+
+    @JvmStatic
     fun getCoinLogFile(): File = ensureLogFile(getLogFile("coin"))
 
     @JvmStatic
