@@ -42,16 +42,14 @@ import kotlin.coroutines.resume
 
 /** One-shot task diagnostics. Host readiness and actual admission are reported separately. */
 class ManualTaskActivity : ComponentActivity() {
-    companion object {
-        private val commandScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-        private var sendingTask = false
-    }
-
+    private var sendingTask by mutableStateOf(false)
     private val taskStates = mutableStateMapOf<String, String>()
     private var readinessMessage by mutableStateOf("正在检查淘宝模块状态…")
     private var probeMessage by mutableStateOf("")
-    private var probeRequestId: String? = null
+    private var probeRequestId by mutableStateOf<String?>(null)
     private var statusJob: Job? = null
+    private var d11TimeoutJob: Job? = null
+    private var probeTimeoutJob: Job? = null
     private val d11Progress = D11ProgressState()
     private var d11Message by mutableStateOf("")
     private var d11Loading by mutableStateOf(false)
@@ -95,6 +93,8 @@ class ManualTaskActivity : ComponentActivity() {
                     onFarmListRefresh = { sendPendingCommand("farm-list") },
                     onPendingRelease = { sendPendingCommand("release", it) },
                     probeMessage = probeMessage,
+                    probeBusy = probeRequestId != null,
+                    taskActionBusy = sendingTask,
                     taskStates = taskStates.toMap(),
                     readinessMessage = readinessMessage
                 )
@@ -122,6 +122,12 @@ class ManualTaskActivity : ComponentActivity() {
     override fun onStop() {
         statusJob?.cancel()
         statusJob = null
+        d11TimeoutJob?.cancel()
+        d11TimeoutJob = null
+        probeTimeoutJob?.cancel()
+        probeTimeoutJob = null
+        d11Loading = false
+        probeRequestId = null
         requests.clear()
         commandJobs.values.toList().forEach { it.cancel() }
         commandJobs.clear()
@@ -237,7 +243,8 @@ class ManualTaskActivity : ComponentActivity() {
                 putExtra(com.mangi.taotaosign.util.HostCommandReply.RECEIVER, remoteCallback)
             }
             applicationContext.sendBroadcast(intent)
-            lifecycleScope.launch {
+            d11TimeoutJob?.cancel()
+            d11TimeoutJob = lifecycleScope.launch {
                 delay(20_000L)
                 complete("查询超时：未收到淘宝模块回执，请打开淘宝后重试")
             }
@@ -289,7 +296,8 @@ class ManualTaskActivity : ComponentActivity() {
                 putExtra(ActivityProbeProtocol.REPLY, remoteReply)
             }
             startActivity(intent)
-            lifecycleScope.launch {
+            probeTimeoutJob?.cancel()
+            probeTimeoutJob = lifecycleScope.launch {
                 delay(15_000L)
                 if (probeRequestId == requestId) {
                     probeRequestId = null
@@ -309,8 +317,9 @@ class ManualTaskActivity : ComponentActivity() {
             return
         }
         sendingTask = true
-        ToastUtil.showToast(this, "正在检查并启动：${task.displayName}")
-        commandScope.launch {
+        val appCtx = applicationContext
+        ToastUtil.showToast(appCtx, "正在检查并启动：${task.displayName}")
+        lifecycleScope.launch {
             try {
                 var status = queryHostStatus()
                 if (!status.ready) {
@@ -329,7 +338,7 @@ class ManualTaskActivity : ComponentActivity() {
                 if (!status.ready) {
                     readinessMessage = "淘宝未就绪：${status.reason}"
                     if (task == CustomTask.D11_SINGLE_SELECTED) d11Message = "未能启动：${status.reason}。请刷新列表后重新选择。"
-                    ToastUtil.showToast(this@ManualTaskActivity, "未能启动：${status.reason}")
+                    ToastUtil.showToast(appCtx, "未能启动：${status.reason}")
                     return@launch
                 }
 
@@ -355,24 +364,24 @@ class ManualTaskActivity : ComponentActivity() {
                 when {
                     reply == null -> {
                         if (d11Progress.singleStartFailed(task.name, "未收到宿主执行回执，请查看日志")) d11Message = d11Progress.message
-                        ToastUtil.showToast(this@ManualTaskActivity, "未收到宿主执行回执；请查看日志，未自动重发")
+                        ToastUtil.showToast(appCtx, "未收到宿主执行回执；请查看日志，未自动重发")
                     }
                     reply.resultCode == Activity.RESULT_OK && reply.resultData.startsWith("STARTED:") -> {
                         taskStates[task.name] = "RUNNING"
-                        ToastUtil.showToast(this@ManualTaskActivity, "已开始：${task.displayName}")
+                        ToastUtil.showToast(appCtx, "已开始：${task.displayName}")
                         refreshHostStatus()
                     }
                     else -> {
                         val reason = reply.resultData.removePrefix("REJECTED:").ifBlank { "宿主拒绝启动任务" }
                         if (d11Progress.singleStartFailed(task.name, displayReason(reason))) d11Message = d11Progress.message
-                        ToastUtil.showToast(this@ManualTaskActivity, "未能启动：${displayReason(reason)}")
+                        ToastUtil.showToast(appCtx, "未能启动：${displayReason(reason)}")
                     }
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 if (d11Progress.singleStartFailed(task.name, "启动过程出错，请查看日志")) d11Message = d11Progress.message
-                ToastUtil.showToast(this@ManualTaskActivity, "启动失败：${e.message}")
+                ToastUtil.showToast(appCtx, "启动失败：${e.message}")
             } finally {
                 sendingTask = false
             }

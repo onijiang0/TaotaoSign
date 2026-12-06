@@ -105,6 +105,8 @@ fun ManualTaskScreen(
     onFarmListRefresh: () -> Unit,
     onPendingRelease: (String) -> Unit,
     probeMessage: String,
+    probeBusy: Boolean = false,
+    taskActionBusy: Boolean = false,
     taskStates: Map<String, String> = emptyMap(),
     readinessMessage: String = ""
 ) {
@@ -129,6 +131,7 @@ fun ManualTaskScreen(
             confirmButton = {
                 Button(
                     onClick = { selectedPending = null; onPendingRelease(selected) },
+                    enabled = !pendingBusy,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
                         contentColor = MaterialTheme.colorScheme.onError
@@ -291,6 +294,7 @@ fun ManualTaskScreen(
                                     queryBusy = coinListBusy,
                                     onQueryClick = onCoinListRefresh,
                                     roundLabel = "运行一轮",
+                                    roundEnabled = !taskActionBusy && taskStates[CustomTask.COIN_TASK.name] != "RUNNING",
                                     onRoundClick = { onTaskClick(CustomTask.COIN_TASK, emptyMap()) }
                                 )
                             }
@@ -300,7 +304,7 @@ fun ManualTaskScreen(
                                 }
                             } else {
                                 items(coinRows) { row ->
-                                    ReadOnlyTaskRow(row, coinListBusy, CustomTask.COIN_SINGLE_SELECTED, onTaskClick)
+                                    ReadOnlyTaskRow(row, coinListBusy || taskActionBusy, CustomTask.COIN_SINGLE_SELECTED, onTaskClick)
                                 }
                             }
                         }
@@ -315,6 +319,7 @@ fun ManualTaskScreen(
                                     queryBusy = farmListBusy,
                                     onQueryClick = onFarmListRefresh,
                                     roundLabel = "运行一轮",
+                                    roundEnabled = !taskActionBusy && taskStates[CustomTask.FARM_TASK.name] != "RUNNING",
                                     onRoundClick = { onTaskClick(CustomTask.FARM_TASK, emptyMap()) }
                                 )
                             }
@@ -335,6 +340,7 @@ fun ManualTaskScreen(
                                             icon = Icons.Outlined.Pets,
                                             task = CustomTask.FARM_RABBIT,
                                             state = taskStates[CustomTask.FARM_RABBIT.name] ?: "IDLE",
+                                            enabled = !taskActionBusy && taskStates[CustomTask.FARM_RABBIT.name] != "RUNNING",
                                             onRun = { onTaskClick(CustomTask.FARM_RABBIT, emptyMap()) }
                                         )
                                         HorizontalDivider(
@@ -345,6 +351,7 @@ fun ManualTaskScreen(
                                             icon = Icons.AutoMirrored.Outlined.MenuBook,
                                             task = CustomTask.FARM_NOVEL,
                                             state = taskStates[CustomTask.FARM_NOVEL.name] ?: "IDLE",
+                                            enabled = !taskActionBusy && taskStates[CustomTask.FARM_NOVEL.name] != "RUNNING",
                                             onRun = { onTaskClick(CustomTask.FARM_NOVEL, emptyMap()) }
                                         )
                                     }
@@ -359,7 +366,7 @@ fun ManualTaskScreen(
                                 }
                             } else {
                                 items(farmRows) { row ->
-                                    ReadOnlyTaskRow(row, farmListBusy, CustomTask.FARM_SINGLE_SELECTED, onTaskClick)
+                                    ReadOnlyTaskRow(row, farmListBusy || taskActionBusy, CustomTask.FARM_SINGLE_SELECTED, onTaskClick)
                                 }
                             }
                         }
@@ -396,6 +403,7 @@ fun ManualTaskScreen(
                                     queryBusy = d11Loading,
                                     onQueryClick = onD11QueryClick,
                                     roundLabel = "运行一轮",
+                                    roundEnabled = !taskActionBusy && taskStates[CustomTask.D11_TASK.name] != "RUNNING",
                                     onRoundClick = { onTaskClick(CustomTask.D11_TASK, emptyMap()) }
                                 )
                             }
@@ -422,7 +430,7 @@ fun ManualTaskScreen(
                                 }
                             } else {
                                 items(detailRows) { row ->
-                                    D11DebugRow(row, d11Loading, onTaskClick)
+                                    D11DebugRow(row, d11Loading || taskActionBusy, onTaskClick)
                                 }
                             }
                         }
@@ -591,9 +599,10 @@ fun ManualTaskScreen(
                                         )
                                         FilledTonalButton(
                                             onClick = onProbeClick,
+                                            enabled = !probeBusy,
                                             shape = RoundedCornerShape(12.dp)
                                         ) {
-                                            Text("验证 Activity 指令通道", fontSize = 13.sp)
+                                            Text(if (probeBusy) "验证中…" else "验证 Activity 指令通道", fontSize = 13.sp)
                                         }
                                         if (probeMessage.isNotBlank()) {
                                             Surface(
@@ -666,6 +675,7 @@ private fun BoardDebugHeaderCard(
     queryBusy: Boolean,
     onQueryClick: () -> Unit,
     roundLabel: String,
+    roundEnabled: Boolean = true,
     onRoundClick: () -> Unit
 ) {
     ElevatedCard(
@@ -718,6 +728,7 @@ private fun BoardDebugHeaderCard(
                 }
                 Button(
                     onClick = onRoundClick,
+                    enabled = roundEnabled,
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(12.dp),
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
@@ -736,6 +747,7 @@ private fun SubTaskActionRow(
     icon: ImageVector,
     task: CustomTask,
     state: String,
+    enabled: Boolean = true,
     onRun: () -> Unit
 ) {
     Row(
@@ -774,6 +786,7 @@ private fun SubTaskActionRow(
         Spacer(modifier = Modifier.width(8.dp))
         FilledTonalButton(
             onClick = onRun,
+            enabled = enabled,
             shape = RoundedCornerShape(10.dp),
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
         ) {

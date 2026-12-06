@@ -28,6 +28,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -70,7 +71,8 @@ private fun captureFileSummary(file: File): String {
 fun LogsContent(
     onEvent: (MainActivity.MainUiEvent) -> Unit
 ) {
-    val captureSummary by produceState("正在核对抓包文件…") {
+    var refreshKey by remember { mutableIntStateOf(0) }
+    val captureSummary by produceState("正在核对抓包文件…", refreshKey) {
         value = withContext(Dispatchers.IO) {
             captureFileSummary(File(Files.LOG_DIR, Files.getLogFile("capture")))
         }
@@ -135,6 +137,7 @@ fun LogsContent(
             onConfirm = {
                 showClearDialog = false
                 onEvent(MainActivity.MainUiEvent.ClearLogs)
+                refreshKey++
             },
             title = "清空全部日志？",
             text = "将清空所有当前日志文件，无法撤销；备份目录不会删除。",

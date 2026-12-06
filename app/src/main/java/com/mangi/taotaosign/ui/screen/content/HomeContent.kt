@@ -276,7 +276,7 @@ fun HomeContent(
                                 }
                                 RadioButton(
                                     selected = selected,
-                                    onClick = { runConfirmation.select(option.task) }
+                                    onClick = null
                                 )
                             }
                         }

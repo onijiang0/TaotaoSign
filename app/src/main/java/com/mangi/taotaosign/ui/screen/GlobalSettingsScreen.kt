@@ -107,8 +107,6 @@ object GlobalSettingsHost {
         pages: List<SettingsCategoryData>,
         onBack: Runnable,
         onSave: Runnable,
-        onExport: Runnable,
-        onImport: Runnable,
         onResetConfirmed: Runnable
     ) {
         activity.setContent {
@@ -118,8 +116,6 @@ object GlobalSettingsHost {
                     pages = pages,
                     onBack = { onBack.run() },
                     onSave = { onSave.run() },
-                    onExport = { onExport.run() },
-                    onImport = { onImport.run() },
                     onResetConfirmed = { onResetConfirmed.run() }
                 )
             }
@@ -138,8 +134,6 @@ fun GlobalSettingsScreen(
     pages: List<SettingsCategoryData>,
     onBack: () -> Unit,
     onSave: () -> Unit,
-    onExport: () -> Unit,
-    onImport: () -> Unit,
     onResetConfirmed: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
@@ -415,6 +409,7 @@ private fun SettingsCategoryPage(
         val isInteger = field is IntegerModelField
         var text by remember(field) { mutableStateOf(field.configValue.orEmpty()) }
         var showPassword by remember(field) { mutableStateOf(false) }
+        var inputError by remember(field) { mutableStateOf<String?>(null) }
 
         AlertDialog(
             onDismissRequest = { editingTextField = null },
@@ -430,7 +425,12 @@ private fun SettingsCategoryPage(
                     }
                     OutlinedTextField(
                         value = text,
-                        onValueChange = { text = it },
+                        onValueChange = {
+                            text = it
+                            inputError = null
+                        },
+                        isError = inputError != null,
+                        supportingText = inputError?.let { err -> { Text(err) } },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                         keyboardOptions = if (isInteger) {
@@ -459,6 +459,10 @@ private fun SettingsCategoryPage(
                 TextButton(
                     onClick = {
                         val trimmed = text.trim()
+                        if (isInteger && trimmed.toIntOrNull() == null) {
+                            inputError = "请输入有效的整数"
+                            return@TextButton
+                        }
                         if (field is StringModelField && field.code == "aiBaseUrl" &&
                             AiSettingsGuard.endpointChanged(field.value, trimmed)
                         ) {
@@ -468,10 +472,10 @@ private fun SettingsCategoryPage(
                             try {
                                 field.setConfigValue(trimmed)
                                 onMutated()
+                                editingTextField = null
                             } catch (e: Throwable) {
-                                Toast.makeText(context, "输入无效: ${e.message}", Toast.LENGTH_SHORT).show()
+                                inputError = "输入无效: ${e.message ?: "格式不正确"}"
                             }
-                            editingTextField = null
                         }
                     }
                 ) { Text("确认") }
@@ -501,7 +505,7 @@ private fun SettingsCategoryPage(
                         ) {
                             RadioButton(
                                 selected = selectedIdx == index,
-                                onClick = { selectedIdx = index }
+                                onClick = null
                             )
                             Spacer(Modifier.width(8.dp))
                             Text(label, style = MaterialTheme.typography.bodyLarge)

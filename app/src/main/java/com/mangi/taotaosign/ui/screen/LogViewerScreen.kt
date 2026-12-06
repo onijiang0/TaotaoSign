@@ -310,8 +310,11 @@ fun LogViewerScreen(
                                 tooltip = { PlainTooltip { Text("退出搜索") } },
                                 state = rememberTooltipState()
                             ) {
-                                IconButton(onClick = { viewModel.search("") }) {
-                                    Icon(Icons.Default.Close, "Clear")
+                                IconButton(onClick = {
+                                    viewModel.search("")
+                                    isSearchActive = false
+                                }) {
+                                    Icon(Icons.Default.Close, "退出搜索")
                                 }
                             }
                         } else {

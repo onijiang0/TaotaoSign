@@ -45,6 +45,12 @@ import java.io.File
 class MainActivity : ComponentActivity() {
 
     private val viewModel: MainViewModel by viewModels()
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val pendingTimeoutCallbacks = mutableListOf<Runnable>()
+    @Volatile
+    private var isExportingLogs = false
+    @Volatile
+    private var isTriggeringRound = false
 
     // Shizuku 监听器
     private val shizukuListener = Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
@@ -179,11 +185,15 @@ class MainActivity : ComponentActivity() {
                 }
             }
             MainUiEvent.ExportLogs -> {
-                // 日志文件上限 7MB，塞进 Intent.EXTRA_TEXT 会触发
-                // TransactionTooLargeException（Binder 1MB 限制）→ 导出直接失败。
-                // 改为异步复制到 Download/桃桃签，只把路径交给分享。
+                if (isExportingLogs) {
+                    ToastUtil.showToast(this, "日志正在导出，请稍候…")
+                    return
+                }
+                isExportingLogs = true
+                // 日志文件改为异步复制到 Download/桃桃签，避免主线程 I/O 与 Binder 1MB 限制
                 ToastUtil.showToast(this, "📤 正在导出日志…")
-                Thread {
+                val appCtx = applicationContext
+                lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
                     val msg: String = try {
                         val allLog = Files.getRecordLogFile()
                         if (!allLog.exists() || allLog.length() == 0L) {
@@ -195,9 +205,15 @@ class MainActivity : ComponentActivity() {
                         }
                     } catch (e: Exception) {
                         "导出日志失败: ${e.message}"
+                    } finally {
+                        isExportingLogs = false
                     }
-                    runOnUiThread { ToastUtil.showToast(this, msg) }
-                }.start()
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                        if (!isFinishing && !isDestroyed) {
+                            ToastUtil.showToast(appCtx, msg)
+                        }
+                    }
+                }
             }
             MainUiEvent.ClearDebugCache -> {
                 try {
@@ -291,17 +307,37 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        pendingTimeoutCallbacks.forEach { mainHandler.removeCallbacks(it) }
+        pendingTimeoutCallbacks.clear()
+        isTriggeringRound = false
         super.onDestroy()
         Shizuku.removeRequestPermissionResultListener(shizukuListener)
     }
 
     private fun triggerRound(task: CustomTask) {
+        if (isTriggeringRound) {
+            ToastUtil.showToast(this, "正在等待宿主响应上一次启动请求…")
+            return
+        }
+        isTriggeringRound = true
+        val appCtx = applicationContext
         val startedLabel = when (task) {
             CustomTask.ALL_TASKS -> "全部已启用板块"
             CustomTask.COIN_TASK -> "淘金币一轮"
             CustomTask.FARM_TASK -> "芭芭农场一轮"
             CustomTask.D11_TASK -> "双11活动一轮"
             else -> task.displayName
+        }
+        var timeoutRunnable: Runnable? = null
+        fun finishTrigger(message: String) {
+            isTriggeringRound = false
+            timeoutRunnable?.let {
+                mainHandler.removeCallbacks(it)
+                pendingTimeoutCallbacks.remove(it)
+            }
+            if (!isFinishing && !isDestroyed) {
+                ToastUtil.showToast(appCtx, message)
+            }
         }
         try {
             val intent = Intent("com.taobao.taobao.taotaosign.execute").apply {
@@ -311,8 +347,7 @@ class MainActivity : ComponentActivity() {
             }
             val diagnosticId = intent.getStringExtra(com.mangi.taotaosign.util.BroadcastDiagnostics.EXTRA_ID)
             val gate = IndependentReplyGate(diagnosticId!!)
-            val handler = android.os.Handler(android.os.Looper.getMainLooper())
-            val callback = object : android.os.ResultReceiver(handler) {
+            val callback = object : android.os.ResultReceiver(mainHandler) {
                 override fun onReceiveResult(resultCode: Int, resultData: Bundle?) {
                     if (!gate.accept(resultData?.getString(com.mangi.taotaosign.util.HostCommandReply.REQUEST_ID))) return
                     val reply = resultData?.getString(com.mangi.taotaosign.util.HostCommandReply.DATA).orEmpty()
@@ -321,7 +356,7 @@ class MainActivity : ComponentActivity() {
                     } else {
                         "未能启动：${displayRoundRejection(reply.removePrefix("REJECTED:").ifBlank { "淘宝模块未确认启动" })}"
                     }
-                    ToastUtil.showToast(this@MainActivity, message)
+                    finishTrigger(message)
                 }
             }
             val parcel = android.os.Parcel.obtain()
@@ -344,17 +379,22 @@ class MainActivity : ComponentActivity() {
                             } else {
                                 "未能启动：${displayRoundRejection(reply.removePrefix("REJECTED:").ifBlank { "淘宝模块未确认启动" })}"
                             }
-                            ToastUtil.showToast(this@MainActivity, message)
+                            finishTrigger(message)
                         }
                     }
                 }, null, Activity.RESULT_CANCELED, null, null)
                 com.mangi.taotaosign.util.BroadcastDiagnostics.log("client_send_returned", intent.action, diagnosticId)
-                handler.postDelayed({
-                    if (gate.accept(diagnosticId)) ToastUtil.showToast(this@MainActivity, "未收到宿主执行回执；请查看日志，未自动重发")
-                }, 8_000L)
+                val runnable = Runnable {
+                    if (gate.accept(diagnosticId)) {
+                        finishTrigger("未收到宿主执行回执；请查看日志，未自动重发")
+                    }
+                }
+                timeoutRunnable = runnable
+                pendingTimeoutCallbacks.add(runnable)
+                mainHandler.postDelayed(runnable, 8_000L)
             }
         } catch (e: Exception) {
-            ToastUtil.showToast(this, "触发失败: ${e.message}")
+            finishTrigger("触发失败: ${e.message}")
         }
     }
 

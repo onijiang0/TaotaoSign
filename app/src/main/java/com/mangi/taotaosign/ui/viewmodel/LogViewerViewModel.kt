@@ -94,6 +94,8 @@ class LogViewerViewModel(application: Application) : AndroidViewModel(applicatio
     private val maxTailBytes = LogTailReader.DEFAULT_MAX_BYTES
 
     private val updateMutex = Mutex()
+    @Volatile
+    private var isExporting = false
 
     @OptIn(FlowPreview::class)
     fun loadLogs(path: String) {
@@ -366,22 +368,35 @@ class LogViewerViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun exportLogFile(context: Context) {
         val path = currentFilePath ?: return
-        try {
-            val file = File(path)
-            if (!file.exists()) {
-                ToastUtil.showToast(context, "源文件不存在")
-                return
+        if (isExporting) {
+            ToastUtil.showToast(context, "正在导出，请稍候…")
+            return
+        }
+        isExporting = true
+        val appCtx = context.applicationContext
+        ToastUtil.showToast(appCtx, "正在导出日志…")
+        viewModelScope.launch(Dispatchers.IO) {
+            val msg = try {
+                val file = File(path)
+                if (!file.exists()) {
+                    "源文件不存在"
+                } else {
+                    val exportFile = Files.exportFile(file, true)
+                    if (exportFile != null && exportFile.exists()) {
+                        "${appCtx.getString(R.string.file_exported)} ${exportFile.path}"
+                    } else {
+                        "导出失败"
+                    }
+                }
+            } catch (e: Exception) {
+                Log.printStackTrace(tag, "Export error", e)
+                "导出异常: ${e.message}"
+            } finally {
+                isExporting = false
             }
-            val exportFile = Files.exportFile(file, true)
-            if (exportFile != null && exportFile.exists()) {
-                val msg = "${context.getString(R.string.file_exported)} ${exportFile.path}"
-                ToastUtil.showToast(context, msg)
-            } else {
-                ToastUtil.showToast(context, "导出失败")
+            withContext(Dispatchers.Main) {
+                ToastUtil.showToast(appCtx, msg)
             }
-        } catch (e: Exception) {
-            Log.printStackTrace(tag, "Export error", e)
-            ToastUtil.showToast(context, "导出异常: ${e.message}")
         }
     }
 
