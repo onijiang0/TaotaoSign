@@ -2039,7 +2039,7 @@ class ApplicationHook {
                 updateDay()
 
 
-                val successMsg = "Loaded TaoTaoSign " + BuildConfig.VERSION_NAME + "✨"
+                val successMsg = "桃桃签已加载"
 
                 record(successMsg)
 
