@@ -123,7 +123,7 @@ class CoinTask : ModelTask() {
 
         // 1. 每日签到
         if (coinSign.value) {
-            doSign()
+            TaskTurnGate.withTurn("coin") { doSign() }
         }
 
         CoinRoundExecution.run(
@@ -133,8 +133,10 @@ class CoinTask : ModelTask() {
                 if (RequestManager.isCircuitOpen()) {
                     logCoin("连续请求失败，停止累计奖励复查")
                 } else if (coinBonus.value || coinAward.value) {
-                    logCoin("🔎 本轮结束，重新查询淘金币累计奖励状态")
-                    checkAndClaimBonus()
+                    TaskTurnGate.withTurn("coin") {
+                        logCoin("🔎 本轮结束，重新查询淘金币累计奖励状态")
+                        checkAndClaimBonus()
+                    }
                 } else {
                     logCoin("ℹ️ 本轮结束，累计奖励复查已关闭")
                 }
@@ -223,27 +225,34 @@ class CoinTask : ModelTask() {
                 val asac = latestAsac
                 if (asac.isNotEmpty()) put("asac", asac)
             }
-            var resp = RequestManager.requestString("mtop.coingame.town.task2", reqTown.toString(), version = "1.0", needEcode = true)
-            val primaryRetCode = RequestManager.lastResponseRetCode()
-            var data = try { JSONObject(resp).optJSONObject("data") } catch (_: Throwable) { null }
-            var model = modelList(data)
-            val primaryStatus = CoinResponseDiagnostics.describe(resp, model.size, primaryRetCode)
-            logCoin("任务列表查询 task2 响应状态：$primaryStatus")
+            var resp = ""
+            var primaryRetCode: String? = null
+            var data: JSONObject? = null
+            var model: List<JSONObject> = emptyList()
+            var primaryStatus = ""
             var fallbackStatus = ""
-
-            if (model.isEmpty() && !RequestManager.isCircuitOpen()) {
-                val reqFallback = JSONObject().apply {
-                    put("sceneId", "2141")
-                    put("from", "page")
-                    val asac = latestAsac
-                    if (asac.isNotEmpty()) put("asac", asac)
-                }
-                resp = RequestManager.requestString("mtop.taobao.pentaprism.scene.query", reqFallback.toString(), version = "1.0", needEcode = true)
-                val fallbackRetCode = RequestManager.lastResponseRetCode()
+            TaskTurnGate.withTurn("coin") {
+                resp = RequestManager.requestString("mtop.coingame.town.task2", reqTown.toString(), version = "1.0", needEcode = true)
+                primaryRetCode = RequestManager.lastResponseRetCode()
                 data = try { JSONObject(resp).optJSONObject("data") } catch (_: Throwable) { null }
                 model = modelList(data)
-                fallbackStatus = CoinResponseDiagnostics.describe(resp, model.size, fallbackRetCode)
-                logCoin("任务列表备用查询响应状态：$fallbackStatus")
+                primaryStatus = CoinResponseDiagnostics.describe(resp, model.size, primaryRetCode)
+                logCoin("任务列表查询 task2 响应状态：$primaryStatus")
+
+                if (model.isEmpty() && !RequestManager.isCircuitOpen()) {
+                    val reqFallback = JSONObject().apply {
+                        put("sceneId", "2141")
+                        put("from", "page")
+                        val asac = latestAsac
+                        if (asac.isNotEmpty()) put("asac", asac)
+                    }
+                    resp = RequestManager.requestString("mtop.taobao.pentaprism.scene.query", reqFallback.toString(), version = "1.0", needEcode = true)
+                    val fallbackRetCode = RequestManager.lastResponseRetCode()
+                    data = try { JSONObject(resp).optJSONObject("data") } catch (_: Throwable) { null }
+                    model = modelList(data)
+                    fallbackStatus = CoinResponseDiagnostics.describe(resp, model.size, fallbackRetCode)
+                    logCoin("任务列表备用查询响应状态：$fallbackStatus")
+                }
             }
 
             if (model.isEmpty()) {
@@ -357,17 +366,50 @@ class CoinTask : ModelTask() {
             logCoin("📋 淘金币盘点汇总: 总计 ${model.size} | 已完成 $doneCount | 待领奖 ${planAwards.size} | 将执行 ${planBrowse.size} | 过滤跳过 $filteredCount | 未知跳过 $unknownCount")
 
             // 1. 优先领取已就绪的普通任务奖励
-            if (coinAward.value) {
-                for (t in planAwards) {
-                    if (RequestManager.isCircuitOpen()) break
-                    doAward(t)
+            if (coinAward.value && planAwards.isNotEmpty()) {
+                TaskTurnGate.withTurn("coin") {
+                    for (t in planAwards) {
+                        if (RequestManager.isCircuitOpen()) break
+                        doAward(t)
+                    }
                 }
             }
 
-            // 2. 执行待浏览任务；累计奖励在整轮结束后刷新并处理。
+            // 1.5 直接读取累计奖励（89233）当前已完成计数与未领档位（5/10/20）：
+            // 若此时已完成数已达到某未领档位，立即领取；执行浏览任务期间每确认推进 1 次即递增计数，跨档即领。
+            val bonusState = CoinBonusCounter.extractState(model)
+            var liveCompletedCount = bonusState.completedCount
+            var pendingBonusThresholds = bonusState.unclaimedThresholds
+            if (bonusState.hasBonusItem) {
+                logCoin("📊 淘金币累计任务计数：当前已完成 $liveCompletedCount 项，未领档位 $pendingBonusThresholds")
+                if ((coinBonus.value || coinAward.value) &&
+                    !RequestManager.isCircuitOpen() &&
+                    CoinBonusCounter.shouldTriggerBonusCheck(liveCompletedCount, pendingBonusThresholds)
+                ) {
+                    TaskTurnGate.withTurn("coin") {
+                        logCoin("🎯 当前已完成计数($liveCompletedCount)已达未领档位，立即领取累计奖励")
+                        checkAndClaimBonus(preloadedModel = model)
+                    }
+                    pendingBonusThresholds = CoinBonusCounter.remainingAfterCheck(liveCompletedCount, pendingBonusThresholds)
+                }
+            }
+
+            // 2. 执行待浏览任务；每确认完成 1 项递增计数，跨过新档位立即复查领取，轮末再做兜底复查。
             for (t in planBrowse) {
                 if (RequestManager.isCircuitOpen()) break
-                execOneBrowseTask(t)
+                TaskTurnGate.withTurn("coin") {
+                    execOneBrowseTask(t, onTaskProgressed = {
+                        liveCompletedCount++
+                        if ((coinBonus.value || coinAward.value) &&
+                            !RequestManager.isCircuitOpen() &&
+                            CoinBonusCounter.shouldTriggerBonusCheck(liveCompletedCount, pendingBonusThresholds)
+                        ) {
+                            logCoin("🎯 累计完成计数达到 $liveCompletedCount（跨过未领档位），立即复查领取累计奖励")
+                            checkAndClaimBonus()
+                            pendingBonusThresholds = CoinBonusCounter.remainingAfterCheck(liveCompletedCount, pendingBonusThresholds)
+                        }
+                    })
+                }
             }
             return true
         } catch (e: CancellationException) {
@@ -541,7 +583,11 @@ class CoinTask : ModelTask() {
         failures.throwIfFailed()
     }
 
-    private suspend fun execOneBrowseTask(t: JSONObject, sessionValid: () -> Boolean = { true }) {
+    private suspend fun execOneBrowseTask(
+        t: JSONObject,
+        sessionValid: () -> Boolean = { true },
+        onTaskProgressed: (suspend () -> Unit)? = null
+    ) {
         if (!sessionValid()) { logCoinFailure("淘宝账号已变化，未执行所选任务"); return }
         val id = t.optString("id")
         val title = t.optString("__title", id)
@@ -854,6 +900,7 @@ class CoinTask : ModelTask() {
                             if (checkComplete) {
                                 logCoin("✅ 淘金币任务[$title] 外部跳转已由服务端确认完成，$ACTUAL_CREDIT_NOTICE")
                                 Status.setFlagToday("coin::done::$id")
+                                onTaskProgressed?.invoke()
                                 break
                             }
                         } catch (_: Throwable) {}
@@ -971,6 +1018,7 @@ class CoinTask : ModelTask() {
                             if (pendingJournal.resolveForActiveRun(pendingAccount, "coin", sceneId, deliveryId)) Status.removeFlagToday(pendingKey)
                             else logCoinFailure("任务[$title] 已复查但待核实记录无法解除")
                             logCoin("🎯 淘金币任务[$title] 服务端复查确认已达上限；奖励到账尚未确认")
+                            onTaskProgressed?.invoke()
                             break
                         }
                         CoinProgressReview.Result.ADVANCED -> {
@@ -980,6 +1028,7 @@ class CoinTask : ModelTask() {
                             }
                             Status.removeFlagToday(pendingKey)
                             logCoin("✅ 淘金币任务[$title] 服务端复查确认进度增加；奖励到账尚未确认")
+                            onTaskProgressed?.invoke()
                         }
                         CoinProgressReview.Result.UNCONFIRMED -> {
                             logCoinFailure("淘金币任务[$title] 结算请求成功，但服务端进度未确认、奖励到账未确认；停止后续轮次")

@@ -183,27 +183,23 @@ class CoroutineTaskRunner(allModels: List<Model>) {
 
         Log.record(TAG, "🔄 [第 $round/$totalRounds 轮] 开始，共 ${sortedTasks.size} 个任务大类")
 
-        // 3. 并发调度：按车道拆分，每个车道内部串行，车道之间同时进行
-        if (BaseModel.enableParallelScheduling.value) {
-            val lanes = splitIntoParallelLanes(sortedTasks)
-            if (lanes.size > 1) {
-                Log.record(TAG, "🔀 并发调度已开启：共 ${lanes.size} 条车道同时进行")
-                lanes.forEachIndexed { idx, lane ->
-                    Log.record(TAG, "   车道 ${idx + 1}: ${lane.joinToString(" → ") { it.getName() ?: "未知" }}")
-                }
-                // 车道属于本轮 coroutineScope；未处理异常或取消会传播给同轮车道。
-                val laneJobs = lanes.mapIndexed { idx, lane ->
+        // 3. 板块交替执行：多个板块同时入队，按单任务粒度通过 TaskTurnGate 公平轮流推进；
+        // 任意时刻严格只有 1 个任务在发请求或跑心跳，不叠加并发密度；全部跑完即止，不设后台计时。
+        if (BaseModel.enableParallelScheduling.value && sortedTasks.size > 1) {
+            Log.record(TAG, "🔀 板块交替执行已开启：${sortedTasks.joinToString(" ⇄ ") { it.getName() ?: "未知" }}（单任务轮流推进，不并发发包）")
+            TaskTurnGate.runInterleaved {
+                val jobs = sortedTasks.mapIndexed { idx, task ->
                     async {
-                        runLane(idx + 1, lane, round)
+                        if (idx > 0) kotlinx.coroutines.delay(idx * 50L)
+                        executeSingleTask(task, round)
                     }
                 }
-                laneJobs.awaitAll()
-
-                val roundTime = System.currentTimeMillis() - roundStartTime
-                Log.record(TAG, "✅ [第 $round/$totalRounds 轮] 结束(并发)，耗时: ${roundTime}ms")
-                return@coroutineScope
+                jobs.awaitAll()
             }
-            Log.record(TAG, "⚠️ 并发车道只解析出 1 条，回退为串行执行")
+
+            val roundTime = System.currentTimeMillis() - roundStartTime
+            Log.record(TAG, "✅ [第 $round/$totalRounds 轮] 结束(交替执行)，耗时: ${roundTime}ms")
+            return@coroutineScope
         }
 
         // 4. 默认路径：严格串行执行各任务大类

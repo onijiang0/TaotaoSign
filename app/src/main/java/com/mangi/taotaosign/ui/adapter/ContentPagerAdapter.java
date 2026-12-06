@@ -197,7 +197,7 @@ public class ContentPagerAdapter extends FragmentStateAdapter {
             if ("randomTaskDelayMin".equals(code) || "randomTaskDelayMax".equals(code)) {
                 return isBoolEnabled("randomTaskDelay") && isDelayCustomPreset();
             }
-            if ("parallelLanes".equals(code)) return isBoolEnabled("enableParallelScheduling");
+            if ("parallelLanes".equals(code)) return false;
             if ("enableOnGoing".equals(code)) return isBoolEnabled("enableNotify");
             if ("toastOffsetY".equals(code) || "toastPerfix".equals(code)) return isBoolEnabled("showToast");
             if ("newRpc".equals(code) || "balanceSample".equals(code) || "sendHookData".equals(code)) {

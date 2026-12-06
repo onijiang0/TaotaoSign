@@ -199,97 +199,63 @@ class FarmTask : ModelTask() {
 
 
         // 1. 限时挑战·连续签到 (5天挑战领80000肥料)
-
         if (!RequestManager.isCircuitOpen() && farmChallenge.value) {
-
-            Notify.updateTaskProgress("芭芭农场", "限时挑战·连续签到")
-
-            execMultiDayChallenge()
-
+            TaskTurnGate.withTurn("farm") {
+                Notify.updateTaskProgress("芭芭农场", "限时挑战·连续签到")
+                execMultiDayChallenge()
+            }
         }
-
-
 
         // 2. 桌面小组件·明日7点领肥料 (11000 肥料)
-
         if (!RequestManager.isCircuitOpen() && farmWidget.value) {
-
-            Notify.updateTaskProgress("芭芭农场", "桌面小组件·领肥料")
-
-            execWidgetReward()
-
+            TaskTurnGate.withTurn("farm") {
+                Notify.updateTaskProgress("芭芭农场", "桌面小组件·领肥料")
+                execWidgetReward()
+            }
         }
-
-
 
         // 3. 兔子挖肥料 (地洞小兔 50 肥料)
-
         if (!RequestManager.isCircuitOpen() && farmRabbit.value) {
-
-            Notify.updateTaskProgress("芭芭农场", "兔子挖肥料")
-
-            execRabbitReward()
-
+            TaskTurnGate.withTurn("farm") {
+                Notify.updateTaskProgress("芭芭农场", "兔子挖肥料")
+                execRabbitReward()
+            }
         }
-
-
 
         // 4. 看小说领肥料 (2400 肥料)
-
         if (!RequestManager.isCircuitOpen() && farmNovel.value) {
-
-            Notify.updateTaskProgress("芭芭农场", "看小说领肥料")
-
-            execNovelTask()
-
+            TaskTurnGate.withTurn("farm") {
+                Notify.updateTaskProgress("芭芭农场", "看小说领肥料")
+                execNovelTask()
+            }
         }
-
-
 
         // 5. 家庭亲密度领肥料 (对齐原版 execFarmTeam)
-
         if (!RequestManager.isCircuitOpen() && farmTeam.value) {
-
-            Notify.updateTaskProgress("芭芭农场", "家庭亲密度领肥料")
-
-            execTeamIntimacy()
-
+            TaskTurnGate.withTurn("farm") {
+                Notify.updateTaskProgress("芭芭农场", "家庭亲密度领肥料")
+                execTeamIntimacy()
+            }
         }
-
-
 
         // 6. 集肥料·自动做任务 (场景 5387 核心任务面板 + 8773 签到)
-
         if (!RequestManager.isCircuitOpen() && farmTaskDo.value) {
-
             Notify.updateTaskProgress("芭芭农场", "集肥料做任务")
-
             execFarmTasks()
-
         }
 
-
-
         // 4. 农场状态查询与自动浇水 (严格尊重开关)
-
         if (!RequestManager.isCircuitOpen() && (farmQuery.value || farmWater.value)) {
-
-            Notify.updateTaskProgress("芭芭农场", "农场状态盘点")
-
-            val waterLeft = queryOrchardWaterLeft()
-
-            if (farmWater.value && waterLeft > 0) {
-
-                Notify.updateTaskProgress("芭芭农场", "自动浇水 (可浇 $waterLeft 次)")
-
-                execWatering(waterLeft)
-
-            } else if (!farmWater.value) {
-
-                logFarm("💧 自动浇水已由设置关闭 (跳过)")
-
+            TaskTurnGate.withTurn("farm") {
+                Notify.updateTaskProgress("芭芭农场", "农场状态盘点")
+                val waterLeft = queryOrchardWaterLeft()
+                if (farmWater.value && waterLeft > 0) {
+                    Notify.updateTaskProgress("芭芭农场", "自动浇水 (可浇 $waterLeft 次)")
+                    execWatering(waterLeft)
+                } else if (!farmWater.value) {
+                    logFarm("💧 自动浇水已由设置关闭 (跳过)")
+                }
             }
-
         }
 
 
@@ -1039,13 +1005,9 @@ class FarmTask : ModelTask() {
 
 
         // 1. 处理辅助场景 8773 (签到)
-
-        processScene8773()
-
-
+        TaskTurnGate.withTurn("farm") { processScene8773() }
 
         // 2. 处理主场景 5387 (核心集肥料面板，21项任务)
-
         processScene5387()
 
     }
@@ -1256,7 +1218,9 @@ class FarmTask : ModelTask() {
 
         }
 
-        val resp = RequestManager.requestString("mtop.taobao.pentaprism.scene.query", req.toString(), version = "1.0")
+        val resp = TaskTurnGate.withTurn("farm") {
+            RequestManager.requestString("mtop.taobao.pentaprism.scene.query", req.toString(), version = "1.0")
+        }
 
         if (!resp.contains("SUCCESS") || !resp.contains("model")) {
 
@@ -1369,29 +1333,17 @@ class FarmTask : ModelTask() {
                     title.contains("答题") || title.contains("问答") || title.contains("答卷")
 
             if (isAnswer) {
-
-                executeFarmAnswerTask("5387", did, title, item, params)
-
+                TaskTurnGate.withTurn("farm") { executeFarmAnswerTask("5387", did, title, item, params) }
                 continue
-
             }
 
-
-
             // 1. 礼包/签到任务判定
-
             val isSign = taskType == "task_sign" || taskType == "system_task_sign" || actionType == "SIGN" || title.contains("礼包") || title.contains("签到")
-
             if (isSign) {
-
                 if (farmTaskAward.value) {
-
-                    executeFarmSignTask("5387", did, title, params)
-
+                    TaskTurnGate.withTurn("farm") { executeFarmSignTask("5387", did, title, params) }
                 }
-
                 continue
-
             }
 
 
@@ -1437,7 +1389,9 @@ class FarmTask : ModelTask() {
                 val landingUrl = params.optString("landingUrl", "")
                     .ifEmpty { params.optJSONObject("extra")?.optString("landingUrl", "") ?: "" }
                     .ifEmpty { item.optJSONObject("assets")?.optJSONObject("extra")?.optString("landingUrl", "") ?: "" }
-                executeFarmJumpTask("5387", did, title, action, params, isThirdParty = true, landingUrl = landingUrl)
+                TaskTurnGate.withTurn("farm") {
+                    executeFarmJumpTask("5387", did, title, action, params, isThirdParty = true, landingUrl = landingUrl)
+                }
                 continue
             }
 
@@ -1452,25 +1406,18 @@ class FarmTask : ModelTask() {
 
             if (isInternalJump) {
                 if (farmTaskJump.value) {
-                    executeFarmJumpTask("5387", did, title, action, params)
+                    TaskTurnGate.withTurn("farm") { executeFarmJumpTask("5387", did, title, action, params) }
                 } else {
                     logFarm("农场任务[$title] 为端内跳转类，已由设置关闭 (跳过)")
                 }
                 continue
             }
 
-
-
             // 3. 浏览与商品搜索类任务 (含多轮 1/5 循环刷满)
-
             if (farmTaskBrowse.value) {
-
-                executeFarmBrowseTask("5387", did, title, times, maxTimes, params)
-
+                TaskTurnGate.withTurn("farm") { executeFarmBrowseTask("5387", did, title, times, maxTimes, params) }
             } else {
-
                 logFarm("农场任务[$title] 为浏览类，已由设置关闭 (跳过)")
-
             }
 
         }

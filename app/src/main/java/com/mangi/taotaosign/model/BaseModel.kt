@@ -44,8 +44,7 @@ class BaseModel : Model() {
         modelFields.addField(randomTaskDelayPreset)
         modelFields.addField(randomTaskDelayMin)
         modelFields.addField(randomTaskDelayMax)
-        modelFields.addField(enableParallelScheduling) // 启用并发调度总开关
-        modelFields.addField(parallelLanes) // 并发车道划分
+        modelFields.addField(enableParallelScheduling) // 板块交替执行开关
         modelFields.addField(modelSleepTime) // 模块休眠时间范围
 
         // 3. 容错与异常处理
@@ -199,9 +198,9 @@ class BaseModel : Model() {
         val enableParallelScheduling: BooleanModelField =
             BooleanModelField(
                 "enableParallelScheduling",
-                "启用并发调度(多板块同时跑)",
+                "板块交替执行（农场/金币轮流跑）",
                 false,
-                "默认关闭，任务按顺序串行。开启后按下方选择并行，会增加请求密度；正在运行的一轮不会中途切换。"
+                "默认关闭，按板块顺序逐个跑完。开启后农场与淘金币按单项任务交替推进，任意时刻仍只执行 1 个任务，不增加并发请求密度；跑完即止。"
             )
 
         /**
