@@ -858,9 +858,12 @@ class CoinTask : ModelTask() {
                             }
                         } catch (_: Throwable) {}
                     }
-                } else if (isJump || taskType == "system_task_sign") {
-                    logCoin("淘金币每日来访/跳转任务[$title] 页面停留模拟中 (${configuredStaySec}秒)...")
+                } else if (taskType == "system_task_sign") {
+                    logCoin("淘金币每日来访任务[$title] 页面停留模拟中 (${configuredStaySec}秒)...")
                     delay(configuredStaySec * 1000L)
+                } else if (isJump) {
+                    logCoin("淘金币跳转任务[$title] 页面停留模拟中 (5.2秒)...")
+                    delay(5200L)
                 } else {
                     logCoin("淘金币浏览任务[$title] 沉浸浏览中 (15秒)...")
                     when (BrowseHeartbeat.sendHeartbeatsWithOutcome(

@@ -22,55 +22,53 @@ object HookUtil {
      */
     @Synchronized fun hookRpcBridgeExtension(classLoader: ClassLoader, isdebug: Boolean, debugUrl: String) {
         if (rpcHookInstalled) return
-        val className = "com.alibaba.ariver.commonability.network.rpc.RpcBridgeExtension"
-        var stage = "加载 JSON 类型"
+        val candidateClasses = listOf(
+            "com.alibaba.ariver.commonability.network.rpc.RpcBridgeExtension",
+            "com.alibaba.ariver.jsapi.rpc.RpcBridgeExtension"
+        )
+        var targetClass: Class<*>? = null
+        var className = candidateClasses.first()
+        for (candidate in candidateClasses) {
+            val found = XposedHelpers.findClassIfExists(candidate, classLoader)
+            if (found != null) {
+                targetClass = found
+                className = candidate
+                break
+            }
+        }
+        if (targetClass == null) {
+            Log.record(TAG, "ARiver 请求侧：当前宿主未包含 RpcBridgeExtension 类，跳过挂载（不影响 Mtop 主通道）")
+            return
+        }
+        var stage = "加载 BridgeCallback 类型"
         try {
-            val jsonClassName = General.JSON_OBJECT_NAME
-
-            val jsonClass = Class.forName(jsonClassName, false, classLoader)
-            stage = "加载 App 类型"
-            val appClass = XposedHelpers.findClass("com.alibaba.ariver.app.api.App", classLoader)
-            stage = "加载 Page 类型"
-            val pageClass = XposedHelpers.findClass("com.alibaba.ariver.app.api.Page", classLoader)
-            stage = "加载 ApiContext 类型"
-            val apiContextClass = XposedHelpers.findClass("com.alibaba.ariver.engine.api.bridge.model.ApiContext", classLoader)
-            stage = "加载 BridgeCallback 类型"
             val bridgeCallbackClass = XposedHelpers.findClass("com.alibaba.ariver.engine.api.bridge.extension.BridgeCallback", classLoader)
 
             stage = "查找并挂载 rpc 方法"
-            XposedHelpers.findAndHookMethod(
-                className,
-                classLoader,
-                "rpc",
-                String::class.java,
-                Boolean::class.javaPrimitiveType,
-                Boolean::class.javaPrimitiveType,
-                String::class.java,
-                jsonClass,
-                String::class.java,
-                jsonClass,
-                Boolean::class.javaPrimitiveType,
-                Boolean::class.javaPrimitiveType,
-                Int::class.javaPrimitiveType,
-                Boolean::class.javaPrimitiveType,
-                String::class.java,
-                appClass,
-                pageClass,
-                apiContextClass,
-                bridgeCallbackClass,
+            val rpcMethod = targetClass.declaredMethods.firstOrNull { method ->
+                method.name == "rpc" &&
+                    method.parameterTypes.size >= 15 &&
+                    method.parameterTypes.lastOrNull() == bridgeCallbackClass
+            }
+            if (rpcMethod == null) {
+                Log.record(TAG, "ARiver 请求侧：$className 未匹配到带 BridgeCallback 的 rpc 签名，跳过挂载")
+                return
+            }
+            val callbackIdx = rpcMethod.parameterTypes.lastIndex
+            de.robv.android.xposed.XposedBridge.hookMethod(
+                rpcMethod,
                 object : XC_MethodHook() {
                     override fun beforeHookedMethod(param: MethodHookParam) {
                         if (!debugMode.value) return
                         val args = param.args
-                        if (args.size > 15) {
+                        if (args.size > callbackIdx) {
                             val methodName = args[0] as? String ?: return
-                            val rawParams = args[4]
+                            val rawParams = args.getOrNull(4)
                             if (rawParams != null) {
                                 Log.capture("RPC请求: $methodName -> ${CapturePrivacy.sanitize(rawParams.toString())}")
                             }
 
-                            val callback = args[15]
-                            if (callback == null) return
+                            val callback = args[callbackIdx] ?: return
                             pendingRpc.register(callback, AriverPendingRequests.Request(
                                 System.currentTimeMillis(), methodName,
                                 CapturePrivacy.sanitize(rawParams?.toString() ?: "null"), isdebug, debugUrl
@@ -80,7 +78,7 @@ object HookUtil {
 
                 })
             rpcHookInstalled = true
-            Log.record(TAG, "Hook RpcBridgeExtension#rpc 成功")
+            Log.record(TAG, "Hook $className#rpc(${rpcMethod.parameterTypes.size}) 成功")
         } catch (t: Throwable) {
             Log.error(TAG, "ARiver 请求侧挂载失败；阶段=$stage；异常=${t.javaClass.name}")
             if (stage == "查找并挂载 rpc 方法") {
