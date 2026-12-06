@@ -24,6 +24,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.mangi.taotaosign.TaotaoSignApplication.Companion.PREFERENCES_KEY
 import com.mangi.taotaosign.TaotaoSignApplication.Companion.hasPermissions
+import com.mangi.taotaosign.task.customTasks.CustomTask
 import com.mangi.taotaosign.ui.extension.openUrl
 import com.mangi.taotaosign.ui.screen.MainScreen
 import com.mangi.taotaosign.ui.theme.AppTheme
@@ -126,6 +127,7 @@ class MainActivity : ComponentActivity() {
         data object OpenExtend : MainUiEvent()
         data object OpenGlobalSettings : MainUiEvent()
         data object ManualTrigger : MainUiEvent()
+        data class RunRound(val task: CustomTask) : MainUiEvent()
         data object ClearLogs : MainUiEvent()
         data object ExportLogs : MainUiEvent()
         data object ClearDebugCache : MainUiEvent()
@@ -158,58 +160,8 @@ class MainActivity : ComponentActivity() {
             MainUiEvent.OpenCaptureLog -> openLogFile(Files.getCaptureLogFile(), "SPY抓包日志")
             MainUiEvent.OpenExtend -> startActivity(Intent(this, ExtendActivity::class.java))
             MainUiEvent.OpenGlobalSettings -> startActivity(Intent(this, SettingActivity::class.java))
-            MainUiEvent.ManualTrigger -> {
-                try {
-                    // 发送一条有明确目标的有序广播，避免兼容广播重复触发全流程。
-                    val intent = Intent("com.taobao.taobao.taotaosign.execute").apply {
-                        setPackage("com.taobao.taobao")
-                        putExtra("task", "ALL_TASKS")
-                        putExtra(com.mangi.taotaosign.util.BroadcastDiagnostics.EXTRA_ID, java.util.UUID.randomUUID().toString())
-                    }
-                    val diagnosticId = intent.getStringExtra(com.mangi.taotaosign.util.BroadcastDiagnostics.EXTRA_ID)
-                    val gate = IndependentReplyGate(diagnosticId!!)
-                    val handler = android.os.Handler(android.os.Looper.getMainLooper())
-                    val callback = object : android.os.ResultReceiver(handler) {
-                        override fun onReceiveResult(resultCode: Int, resultData: Bundle?) {
-                            if (!gate.accept(resultData?.getString(com.mangi.taotaosign.util.HostCommandReply.REQUEST_ID))) return
-                            val reply = resultData?.getString(com.mangi.taotaosign.util.HostCommandReply.DATA).orEmpty()
-                            val message = if (resultCode == Activity.RESULT_OK && reply.startsWith("STARTED:")) {
-                                "已开始全流程任务"
-                            } else {
-                                "未能启动：${reply.removePrefix("REJECTED:").ifBlank { "淘宝模块未确认启动" }}"
-                            }
-                            ToastUtil.showToast(this@MainActivity, message)
-                        }
-                    }
-                    val parcel = android.os.Parcel.obtain()
-                    val remoteCallback = try {
-                        callback.writeToParcel(parcel, 0)
-                        parcel.setDataPosition(0)
-                        android.os.ResultReceiver.CREATOR.createFromParcel(parcel)
-                    } finally { parcel.recycle() }
-                    intent.putExtra(com.mangi.taotaosign.util.HostCommandReply.REQUEST_ID, diagnosticId)
-                    intent.putExtra(com.mangi.taotaosign.util.HostCommandReply.RECEIVER, remoteCallback)
-                    com.mangi.taotaosign.util.BroadcastDiagnostics.log("client_send_attempt", intent.action, diagnosticId)
-                    ManualRunEntry.send { sendOrderedBroadcast(intent, null, object : BroadcastReceiver() {
-                        override fun onReceive(context: android.content.Context?, resultIntent: Intent?) {
-                            val reply = resultData.orEmpty()
-                            com.mangi.taotaosign.util.BroadcastDiagnostics.log("client_result", intent.action, diagnosticId, resultCode, reply.isNotEmpty())
-                            if ((reply.startsWith("STARTED:") || reply.startsWith("REJECTED:")) && gate.accept(diagnosticId)) {
-                                val message = if (resultCode == Activity.RESULT_OK && reply.startsWith("STARTED:")) "已开始全流程任务"
-                                    else "未能启动：${reply.removePrefix("REJECTED:").ifBlank { "淘宝模块未确认启动" }}"
-                                ToastUtil.showToast(this@MainActivity, message)
-                            }
-                        }
-                    }, null, Activity.RESULT_CANCELED, null, null)
-                        com.mangi.taotaosign.util.BroadcastDiagnostics.log("client_send_returned", intent.action, diagnosticId)
-                        handler.postDelayed({
-                            if (gate.accept(diagnosticId)) ToastUtil.showToast(this@MainActivity, "未收到宿主执行回执；请查看日志，未自动重发")
-                        }, 8_000L)
-                    }
-                } catch (e: Exception) {
-                    ToastUtil.showToast(this, "触发失败: ${e.message}")
-                }
-            }
+            MainUiEvent.ManualTrigger -> triggerRound(CustomTask.ALL_TASKS)
+            is MainUiEvent.RunRound -> triggerRound(event.task)
             MainUiEvent.ClearLogs -> {
                 try {
                     val logDir = java.io.File(Files.MAIN_DIR, "log")
@@ -341,6 +293,78 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         super.onDestroy()
         Shizuku.removeRequestPermissionResultListener(shizukuListener)
+    }
+
+    private fun triggerRound(task: CustomTask) {
+        val startedLabel = when (task) {
+            CustomTask.ALL_TASKS -> "全部已启用板块"
+            CustomTask.COIN_TASK -> "淘金币一轮"
+            CustomTask.FARM_TASK -> "芭芭农场一轮"
+            CustomTask.D11_TASK -> "双11活动一轮"
+            else -> task.displayName
+        }
+        try {
+            val intent = Intent("com.taobao.taobao.taotaosign.execute").apply {
+                setPackage("com.taobao.taobao")
+                putExtra("task", task.name)
+                putExtra(com.mangi.taotaosign.util.BroadcastDiagnostics.EXTRA_ID, java.util.UUID.randomUUID().toString())
+            }
+            val diagnosticId = intent.getStringExtra(com.mangi.taotaosign.util.BroadcastDiagnostics.EXTRA_ID)
+            val gate = IndependentReplyGate(diagnosticId!!)
+            val handler = android.os.Handler(android.os.Looper.getMainLooper())
+            val callback = object : android.os.ResultReceiver(handler) {
+                override fun onReceiveResult(resultCode: Int, resultData: Bundle?) {
+                    if (!gate.accept(resultData?.getString(com.mangi.taotaosign.util.HostCommandReply.REQUEST_ID))) return
+                    val reply = resultData?.getString(com.mangi.taotaosign.util.HostCommandReply.DATA).orEmpty()
+                    val message = if (resultCode == Activity.RESULT_OK && reply.startsWith("STARTED:")) {
+                        "已开始：$startedLabel"
+                    } else {
+                        "未能启动：${displayRoundRejection(reply.removePrefix("REJECTED:").ifBlank { "淘宝模块未确认启动" })}"
+                    }
+                    ToastUtil.showToast(this@MainActivity, message)
+                }
+            }
+            val parcel = android.os.Parcel.obtain()
+            val remoteCallback = try {
+                callback.writeToParcel(parcel, 0)
+                parcel.setDataPosition(0)
+                android.os.ResultReceiver.CREATOR.createFromParcel(parcel)
+            } finally { parcel.recycle() }
+            intent.putExtra(com.mangi.taotaosign.util.HostCommandReply.REQUEST_ID, diagnosticId)
+            intent.putExtra(com.mangi.taotaosign.util.HostCommandReply.RECEIVER, remoteCallback)
+            com.mangi.taotaosign.util.BroadcastDiagnostics.log("client_send_attempt", intent.action, diagnosticId)
+            ManualRunEntry.send {
+                sendOrderedBroadcast(intent, null, object : BroadcastReceiver() {
+                    override fun onReceive(context: android.content.Context?, resultIntent: Intent?) {
+                        val reply = resultData.orEmpty()
+                        com.mangi.taotaosign.util.BroadcastDiagnostics.log("client_result", intent.action, diagnosticId, resultCode, reply.isNotEmpty())
+                        if ((reply.startsWith("STARTED:") || reply.startsWith("REJECTED:")) && gate.accept(diagnosticId)) {
+                            val message = if (resultCode == Activity.RESULT_OK && reply.startsWith("STARTED:")) {
+                                "已开始：$startedLabel"
+                            } else {
+                                "未能启动：${displayRoundRejection(reply.removePrefix("REJECTED:").ifBlank { "淘宝模块未确认启动" })}"
+                            }
+                            ToastUtil.showToast(this@MainActivity, message)
+                        }
+                    }
+                }, null, Activity.RESULT_CANCELED, null, null)
+                com.mangi.taotaosign.util.BroadcastDiagnostics.log("client_send_returned", intent.action, diagnosticId)
+                handler.postDelayed({
+                    if (gate.accept(diagnosticId)) ToastUtil.showToast(this@MainActivity, "未收到宿主执行回执；请查看日志，未自动重发")
+                }, 8_000L)
+            }
+        } catch (e: Exception) {
+            ToastUtil.showToast(this, "触发失败: ${e.message}")
+        }
+    }
+
+    private fun displayRoundRejection(reason: String): String = when {
+        reason.startsWith("Another task is already running") -> "已有任务正在运行"
+        reason.startsWith("Cooling down") -> "任务处于冷却期，请稍后重试"
+        reason.startsWith("Taobao account/session") -> "淘宝账号或会话尚未就绪"
+        reason.startsWith("Taobao activity credential ASAC") -> "尚未获取活动凭据，请先在淘宝打开对应活动页"
+        reason.startsWith("Task was cancelled") -> "任务已取消"
+        else -> reason
     }
 
     private fun openLogFile(logFile: File, title: String? = null) {
