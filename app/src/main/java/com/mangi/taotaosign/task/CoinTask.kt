@@ -18,6 +18,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -51,6 +53,34 @@ class CoinTask : ModelTask() {
 
         private fun logCoin(msg: String) = Log.coin(TAG, msg)
         private fun logCoinWarn(msg: String) = Log.coin(TAG, "⚠️ $msg")
+
+        internal fun buildSignRequestData(asac: String): String {
+            val innerParams = buildJsonObject {
+                put("miniappSourceChannel", "homepage")
+                put("uniapp_page", "home")
+                put("pha_h5", "true")
+                put("aio_x_id", "868102834")
+                put("x-ssr", "true")
+                put("x-sec", "wua")
+                put("utparam", "{\"ranger_buckets_native\":\"tsp6443_32421_standardVersion\"}")
+                put("spm", "a2141.1.iconsv5.3")
+                put("uniapp_id", "1011525")
+                put("pha_nav", "true")
+                put("asac", asac)
+                put("disableNav", "YES")
+                put("hd_from", "tbHome")
+                put("scm", "1007.home_icon.lingjb.d")
+            }.toString()
+            return buildJsonObject {
+                put("bizCode", "taoCoin")
+                put("subBizCode", "coinTown")
+                put("source", "signRewardSender")
+                put("asac", asac)
+                put("extraParams", "{}")
+                put("params", innerParams)
+                put("page", "signPage")
+            }.toString()
+        }
     }
 
     private var failures = TaskFailureSummary()
@@ -143,7 +173,7 @@ class CoinTask : ModelTask() {
                 return
             }
             val asac = latestAsac
-            val data = "{\"bizCode\":\"taoCoin\",\"subBizCode\":\"coinTown\",\"source\":\"sign\",\"asac\":\"$asac\",\"extraParams\":\"{}\",\"params\":\"{}\",\"page\":\"homepage\"}"
+            val data = buildSignRequestData(asac)
             val resp = journal.submitOnce(account, "coin-sign", "daily", "sign") {
                 RequestManager.requestString("mtop.coingame.collect.reward", data, version = "3.0", needEcode = true)
             } ?: run {
