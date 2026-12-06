@@ -16,12 +16,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -66,10 +66,10 @@ fun SettingsContent(
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                 )
                 SettingsActionRow(
-                    title = "手动单任务调度",
-                    subtitle = "单任务独立测试与待核实记录管理",
-                    icon = Icons.Rounded.PlayArrow,
-                    onClick = { onEvent(MainActivity.MainUiEvent.OpenManualTask) }
+                    title = "淘宝后台电池无限制",
+                    subtitle = "避免退后台约 8 秒被系统断网，点击前往设置",
+                    icon = Icons.Rounded.BatteryChargingFull,
+                    onClick = { onEvent(MainActivity.MainUiEvent.OpenTaobaoBatterySettings) }
                 )
             }
         }

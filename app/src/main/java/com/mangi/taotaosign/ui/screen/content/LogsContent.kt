@@ -108,8 +108,8 @@ fun LogsContent(
         item {
             LogSectionCard(title = "日志维护") {
                 LogGroupRow(
-                    title = "导出日志",
-                    subtitle = "复制或调起系统分享日志文本（已脱敏）",
+                    title = "导出运行日志",
+                    subtitle = "异步导出 record.log（已脱敏）至 Download/桃桃签",
                     icon = Icons.Default.Share,
                     onClick = { onEvent(MainActivity.MainUiEvent.ExportLogs) }
                 )
@@ -124,6 +124,28 @@ fun LogsContent(
                     isDanger = true,
                     onClick = { showClearDialog = true }
                 )
+            }
+        }
+
+        item {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    Text(
+                        text = "自动轮转与防卡顿策略",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = "单文件上限 2MB · 查看器仅加载最新 512KB / 3000 行",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
 

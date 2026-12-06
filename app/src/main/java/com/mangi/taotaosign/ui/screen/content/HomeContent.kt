@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AllInclusive
+import androidx.compose.material.icons.outlined.BatteryChargingFull
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.Celebration
 import androidx.compose.material.icons.outlined.Grass
@@ -66,6 +67,7 @@ private data class RoundOption(
 @Composable
 fun HomeContent(
     moduleStatus: MainViewModel.ModuleStatus,
+    hostLiveState: MainViewModel.HostLiveState = MainViewModel.HostLiveState(),
     oneWord: String,
     isOneWordLoading: Boolean,
     onOneWordClick: () -> Unit,
@@ -140,6 +142,7 @@ fun HomeContent(
         item {
             ModuleStatusCard(
                 status = moduleStatus,
+                hostLiveState = hostLiveState,
                 expanded = isStatusCardExpanded,
                 onClick = {
                     // 未激活与未验证两种状态都展开排查说明
@@ -190,6 +193,32 @@ fun HomeContent(
                         ) {
                             Icon(Icons.Outlined.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                             Text("运行一轮", modifier = Modifier.padding(start = 6.dp), fontSize = 13.sp)
+                        }
+                    }
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 10.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onEvent(MainActivity.MainUiEvent.OpenTaobaoBatterySettings) },
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f),
+                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.BatteryChargingFull,
+                                contentDescription = null,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "退后台易断网 · 点击设置淘宝「电池无限制」",
+                                style = MaterialTheme.typography.labelSmall
+                            )
                         }
                     }
                 }
@@ -280,6 +309,18 @@ fun HomeContent(
                                 )
                             }
                         }
+                    }
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f),
+                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                    ) {
+                        Text(
+                            text = "提示：运行期间请保持淘宝在前台，或将淘宝设为电池无限制",
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                        )
                     }
                 }
             },

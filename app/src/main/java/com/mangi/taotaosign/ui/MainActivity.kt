@@ -47,6 +47,7 @@ class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
     private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val pendingTimeoutCallbacks = mutableListOf<Runnable>()
+    private var hostPollJob: kotlinx.coroutines.Job? = null
     @Volatile
     private var isExportingLogs = false
     @Volatile
@@ -138,6 +139,7 @@ class MainActivity : ComponentActivity() {
         data object ExportLogs : MainUiEvent()
         data object ClearDebugCache : MainUiEvent()
         data object OpenManualTask : MainUiEvent()
+        data object OpenTaobaoBatterySettings : MainUiEvent()
         data object ExportStatistics : MainUiEvent()
         data object ImportStatistics : MainUiEvent()
     }
@@ -227,6 +229,9 @@ class MainActivity : ComponentActivity() {
             MainUiEvent.OpenManualTask -> {
                 startActivity(Intent(this, ManualTaskActivity::class.java))
             }
+            MainUiEvent.OpenTaobaoBatterySettings -> {
+                openTaobaoBatterySettings()
+            }
             MainUiEvent.ExportStatistics -> {
                 try {
                     val activeUser = DataStore.get("activedUser", UserEntity::class.java)
@@ -298,6 +303,23 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        hostPollJob?.cancel()
+        hostPollJob = lifecycleScope.launch {
+            while (true) {
+                pollHostLiveState()
+                delay(4_000L)
+            }
+        }
+    }
+
+    override fun onStop() {
+        hostPollJob?.cancel()
+        hostPollJob = null
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
         if (hasPermissions) viewModel.refreshUserConfigs()
@@ -338,6 +360,7 @@ class MainActivity : ComponentActivity() {
             if (!isFinishing && !isDestroyed) {
                 ToastUtil.showToast(appCtx, message)
             }
+            lifecycleScope.launch { pollHostLiveState() }
         }
         try {
             val intent = Intent("com.taobao.taobao.taotaosign.execute").apply {
@@ -405,6 +428,81 @@ class MainActivity : ComponentActivity() {
         reason.startsWith("Taobao activity credential ASAC") -> "尚未获取活动凭据，请先在淘宝打开对应活动页"
         reason.startsWith("Task was cancelled") -> "任务已取消"
         else -> reason
+    }
+
+    private fun openTaobaoBatterySettings() {
+        try {
+            val intent = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = "package:com.taobao.taobao".toUri()
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+            ToastUtil.showToast(this, "请在「省电策略 / 电池」中将淘宝设为无限制")
+        } catch (_: Exception) {
+            try {
+                startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                ToastUtil.showToast(this, "请找到淘宝并设为不优化 / 无限制")
+            } catch (e: Exception) {
+                ToastUtil.showToast(this, "无法打开电池设置: ${e.message}")
+            }
+        }
+    }
+
+    private suspend fun pollHostLiveState() {
+        val state = kotlinx.coroutines.withTimeoutOrNull(2_500L) {
+            kotlinx.coroutines.suspendCancellableCoroutine<MainViewModel.HostLiveState> { continuation ->
+                try {
+                    val diagnosticId = java.util.UUID.randomUUID().toString()
+                    val gate = IndependentReplyGate(diagnosticId)
+                    fun handleReply(resultCode: Int, data: String) {
+                        val parsed = runCatching { JSONObject(data) }.getOrNull()
+                        val live = if (parsed != null && parsed.has("ready")) {
+                            MainViewModel.HostLiveState(
+                                reachable = true,
+                                sessionReady = parsed.optBoolean("ready") && resultCode == Activity.RESULT_OK,
+                                asacReady = parsed.optBoolean("asacReady", false),
+                                activeRun = parsed.optString("activeRun", ""),
+                                reason = parsed.optString("reason", "")
+                            )
+                        } else {
+                            MainViewModel.HostLiveState(reachable = false)
+                        }
+                        if (continuation.isActive) continuation.resumeWith(Result.success(live))
+                    }
+                    val callback = object : android.os.ResultReceiver(mainHandler) {
+                        override fun onReceiveResult(resultCode: Int, resultData: Bundle?) {
+                            val id = resultData?.getString(com.mangi.taotaosign.util.HostCommandReply.REQUEST_ID)
+                            if (!gate.accept(id)) return
+                            handleReply(resultCode, resultData?.getString(com.mangi.taotaosign.util.HostCommandReply.DATA).orEmpty())
+                        }
+                    }
+                    val parcel = android.os.Parcel.obtain()
+                    val remoteCallback = try {
+                        callback.writeToParcel(parcel, 0)
+                        parcel.setDataPosition(0)
+                        android.os.ResultReceiver.CREATOR.createFromParcel(parcel)
+                    } finally { parcel.recycle() }
+                    val intent = Intent("com.taobao.taobao.taotaosign.status").apply {
+                        setPackage("com.taobao.taobao")
+                        addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+                        putExtra(com.mangi.taotaosign.util.BroadcastDiagnostics.EXTRA_ID, diagnosticId)
+                        putExtra(com.mangi.taotaosign.util.HostCommandReply.REQUEST_ID, diagnosticId)
+                        putExtra(com.mangi.taotaosign.util.HostCommandReply.RECEIVER, remoteCallback)
+                    }
+                    applicationContext.sendOrderedBroadcast(intent, null, object : BroadcastReceiver() {
+                        override fun onReceive(context: android.content.Context?, resultIntent: Intent?) {
+                            val data = resultData.orEmpty()
+                            if (data.isNotBlank() && gate.accept(diagnosticId)) {
+                                handleReply(resultCode, data)
+                            }
+                        }
+                    }, null, Activity.RESULT_CANCELED, null, null)
+                } catch (_: Exception) {
+                    if (continuation.isActive) continuation.resumeWith(Result.success(MainViewModel.HostLiveState(reachable = false)))
+                }
+            }
+        } ?: MainViewModel.HostLiveState(reachable = false)
+        viewModel.updateHostLiveState(state)
     }
 
     private fun openLogFile(logFile: File, title: String? = null) {

@@ -4,7 +4,10 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,6 +24,7 @@ import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -31,10 +35,11 @@ import com.mangi.taotaosign.BuildConfig
 import com.mangi.taotaosign.ui.screen.components.HtmlText
 import com.mangi.taotaosign.ui.viewmodel.MainViewModel
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ModuleStatusCard(
     status: MainViewModel.ModuleStatus,
+    hostLiveState: MainViewModel.HostLiveState = MainViewModel.HostLiveState(),
     expanded: Boolean,
     onClick: () -> Unit
 ) {
@@ -67,23 +72,54 @@ fun ModuleStatusCard(
                     is MainViewModel.ModuleStatus.Activated -> {
                         Icon(Icons.Outlined.CheckCircle, "已激活", modifier = Modifier.size(28.dp))
                         Column(Modifier.padding(start = 16.dp)) {
-                            Text(text = "模块已激活", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                            Text(text = "版本 ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", style = MaterialTheme.typography.bodyMedium)
+                            val headerSuffix = when {
+                                hostLiveState.sessionReady -> " · 淘宝会话就绪"
+                                hostLiveState.reachable -> " · 等待登录淘宝"
+                                else -> ""
+                            }
+                            Text(
+                                text = "模块已激活$headerSuffix",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "版本 ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
                             Spacer(Modifier.height(4.dp))
-                            // 框架名/版本/API 可能都取不到（不同框架暴露方式不同）。
-                            // 取不到就只显示能确认的部分，不输出 "Unknown Activated · API -1" 这种噪声。
                             val fwLine = buildList {
                                 if (status.frameworkName.isNotBlank()) add(status.frameworkName)
                                 if (status.frameworkVersion.isNotBlank()) add(status.frameworkVersion)
                                 if (status.apiVersion > 0) add("API ${status.apiVersion}")
                             }.joinToString(" · ")
-                            if (fwLine.isNotBlank()) {
-                                Text(text = fwLine, style = MaterialTheme.typography.bodySmall)
-                            } else {
-                                Text(
-                                    text = "已连接模块框架服务",
-                                    style = MaterialTheme.typography.bodySmall
+                            Text(
+                                text = fwLine.ifBlank { "已连接模块框架服务" },
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                StatusPill(
+                                    text = when {
+                                        hostLiveState.sessionReady -> "会话就绪"
+                                        hostLiveState.reachable -> "未登录"
+                                        else -> "等待打开淘宝"
+                                    },
+                                    highlight = hostLiveState.sessionReady
                                 )
+                                if (hostLiveState.reachable) {
+                                    StatusPill(
+                                        text = if (hostLiveState.asacReady) "ASAC 凭据已学习" else "ASAC 待学习",
+                                        highlight = hostLiveState.asacReady
+                                    )
+                                    val runLabel = formatActiveRun(hostLiveState.activeRun)
+                                    StatusPill(
+                                        text = if (runLabel != null) "运行中 · $runLabel" else "当前空闲",
+                                        highlight = runLabel != null
+                                    )
+                                }
                             }
                         }
                     }
@@ -131,5 +167,41 @@ fun ModuleStatusCard(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun StatusPill(text: String, highlight: Boolean) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = if (highlight) {
+            MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)
+        } else {
+            MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.1f)
+        },
+        contentColor = if (highlight) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        }
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (highlight) FontWeight.SemiBold else FontWeight.Normal,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+        )
+    }
+}
+
+private fun formatActiveRun(activeRun: String): String? {
+    if (activeRun.isBlank()) return null
+    return when (activeRun) {
+        "ALL_TASKS" -> "全套任务"
+        "MANUAL_TASKS" -> "单项任务"
+        "COIN_TASK" -> "淘金币"
+        "FARM_TASK" -> "芭芭农场"
+        "D11_TASK" -> "双11"
+        else -> activeRun
     }
 }

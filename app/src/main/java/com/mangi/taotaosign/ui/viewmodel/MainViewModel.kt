@@ -56,6 +56,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         ) : ModuleStatus()
     }
 
+    data class HostLiveState(
+        val reachable: Boolean = false,
+        val sessionReady: Boolean = false,
+        val asacReady: Boolean = false,
+        val activeRun: String = "",
+        val reason: String = ""
+    )
+
 
 
     companion object {
@@ -74,6 +82,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _moduleStatus = MutableStateFlow<ModuleStatus>(ModuleStatus.Loading)
     val moduleStatus: StateFlow<ModuleStatus> = _moduleStatus.asStateFlow()
+
+    private val _hostLiveState = MutableStateFlow(HostLiveState())
+    val hostLiveState: StateFlow<HostLiveState> = _hostLiveState.asStateFlow()
+
+    fun updateHostLiveState(state: HostLiveState) {
+        _hostLiveState.value = state
+    }
 
     private val _activeUser = MutableStateFlow<UserEntity?>(null)
     val activeUser: StateFlow<UserEntity?> = _activeUser.asStateFlow()

@@ -48,6 +48,7 @@ fun MainScreen(
     var currentScreen by remember { mutableStateOf<BottomNavItem>(BottomNavItem.Home) } // 默认显示主页
 
     val isOneWordLoading by viewModel.isOneWordLoading.collectAsStateWithLifecycle()
+    val hostLiveState by viewModel.hostLiveState.collectAsStateWithLifecycle()
     val prefs = context.getSharedPreferences(PREFERENCES_KEY, Context.MODE_PRIVATE)
     var isIconHidden by remember { mutableStateOf(prefs.getBoolean("is_icon_hidden", false)) }
 //    var showUserDialog by remember { mutableStateOf(false) }
@@ -107,6 +108,7 @@ fun MainScreen(
             when (currentScreen) {
                 BottomNavItem.Home -> HomeContent(
                     moduleStatus = moduleStatus,
+                    hostLiveState = hostLiveState,
                     oneWord = oneWord,
                     isOneWordLoading = isOneWordLoading,
                     onOneWordClick = { onEvent(MainActivity.MainUiEvent.RefreshOneWord) },

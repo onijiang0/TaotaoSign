@@ -1353,6 +1353,8 @@ class ApplicationHook {
                         val payload = org.json.JSONObject()
                             .put("ready", ready)
                             .put("reason", reason)
+                            .put("asacReady", AsacManager.latestAsac.isNotBlank())
+                            .put("activeRun", TaskRunState.activeRun().orEmpty())
                             .put("states", org.json.JSONObject(TaskRunState.snapshotJson()))
                             .toString()
                         val statusCode = if (ready) android.app.Activity.RESULT_OK else android.app.Activity.RESULT_CANCELED
