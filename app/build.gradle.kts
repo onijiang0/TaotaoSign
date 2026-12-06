@@ -44,8 +44,8 @@ android {
             timeZone = TimeZone.getTimeZone("GMT+8")
         }.format(Date())
 
-        versionCode = 3850
-        versionName = "0.9.9"
+        versionCode = 4000
+        versionName = "1.0"
 
         buildConfigField("String", "BUILD_DATE", "\"$buildDate\"")
         buildConfigField("String", "BUILD_TIME", "\"$buildTime\"")
