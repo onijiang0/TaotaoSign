@@ -36,6 +36,8 @@ class CoinTask : ModelTask() {
         private const val ACTUAL_CREDIT_NOTICE = "实际入账请以淘宝活动明细为准"
 
         val coinSign = BooleanModelField("coin_sign", "每日签到", true)
+        val coinDailyVisit = BooleanModelField("coin_daily_visit", "每日来访任务", true,
+            "执行任务列表里「任务到访得金币」这类每日来访任务；关闭后只做浏览类。")
         val coinAward = BooleanModelField("coin_award", "自动领奖", true)
         val coinQuery = BooleanModelField("coin_query", "任务列表查询与执行", true)
         val coinBonus = BooleanModelField("coin_bonus", "今日累计奖励", true)
@@ -101,6 +103,7 @@ class CoinTask : ModelTask() {
     override fun getFields(): ModelFields {
         val f = ModelFields()
         f.addField(coinSign)
+        f.addField(coinDailyVisit)
         f.addField(coinAward)
         f.addField(coinQuery)
         f.addField(coinBonus)
@@ -279,7 +282,7 @@ class CoinTask : ModelTask() {
                 allowShare = browseMaster.value && browseSystemShare.value,
                 allowExternalApp = browseMaster.value && browseTaskExternal.value,
                 allowGame = browseMaster.value && browseSystemCustomize.value,
-                allowSign = false
+                allowSign = coinDailyVisit.value
             )
 
             for (t in model) {
@@ -553,6 +556,9 @@ class CoinTask : ModelTask() {
         val activityId = initialParams.optString("activityId", "100089")
         val taskType = t.optString("taskType", "")
         val action = t.optJSONObject("assets")?.optString("action", "") ?: ""
+        // 每日来访类没有可沉浸浏览的页面，按服务端配置的停留秒数模拟，缺省 4 秒
+        val configuredStaySec = t.optJSONObject("assets")?.optJSONObject("extra")
+            ?.optString("browseTime", "")?.toIntOrNull()?.coerceIn(2, 30) ?: 4
 
         // 动态场景 sceneId 提取：优先从 action URL 提取，其次取 initialParams，再次取 t.sceneId，最后默认 "2141"
         val actionSceneId = Regex("""[?&]sceneId=([0-9]+)""").find(action)?.groupValues?.get(1)
@@ -852,9 +858,9 @@ class CoinTask : ModelTask() {
                             }
                         } catch (_: Throwable) {}
                     }
-                } else if (isJump) {
-                    logCoin("淘金币跳转任务[$title] 页面停留模拟中 (5.2秒)...")
-                    delay(5200L)
+                } else if (isJump || taskType == "system_task_sign") {
+                    logCoin("淘金币每日来访/跳转任务[$title] 页面停留模拟中 (${configuredStaySec}秒)...")
+                    delay(configuredStaySec * 1000L)
                 } else {
                     logCoin("淘金币浏览任务[$title] 沉浸浏览中 (15秒)...")
                     when (BrowseHeartbeat.sendHeartbeatsWithOutcome(
