@@ -55,7 +55,6 @@ fun MainScreen(
     val isOneWordLoading by viewModel.isOneWordLoading.collectAsStateWithLifecycle()
     val prefs = context.getSharedPreferences(PREFERENCES_KEY, Context.MODE_PRIVATE)
     var isIconHidden by remember { mutableStateOf(prefs.getBoolean("is_icon_hidden", false)) }
-    var showMenu by remember { mutableStateOf(false) }
 //    var showUserDialog by remember { mutableStateOf(false) }
 
 
@@ -80,54 +79,7 @@ fun MainScreen(
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface
-                ),
-                actions = {
-
-                    IconButton(onClick = { showMenu = true }) {
-                        Icon(Icons.Default.MoreVert, contentDescription = "更多")
-                    }
-
-                    DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-
-                        DropdownMenuItem(
-                            text = { Text("🎯 手动单任务调度 (独立测试)") },
-                            onClick = {
-                                onEvent(MainActivity.MainUiEvent.OpenManualTask)
-                                showMenu = false
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("📊 导出统计与配置") },
-                            onClick = {
-                                onEvent(MainActivity.MainUiEvent.ExportStatistics)
-                                showMenu = false
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("📥 导入统计与配置") },
-                            onClick = {
-                                onEvent(MainActivity.MainUiEvent.ImportStatistics)
-                                showMenu = false
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("📄 导出全部运行日志") },
-                            onClick = {
-                                onEvent(MainActivity.MainUiEvent.ExportLogs)
-                                showMenu = false
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(if (isIconHidden) "显示应用图标" else "隐藏应用图标") },
-                            onClick = {
-                                isIconHidden = !isIconHidden
-                                onEvent(MainActivity.MainUiEvent.ToggleIconHidden(isIconHidden))
-                                showMenu = false
-                            }
-                        )
-                    }
-
-                }
+                )
             )
         },
         bottomBar = {
@@ -171,8 +123,13 @@ fun MainScreen(
                 )
 
                 BottomNavItem.Settings -> SettingsContent(
-                    isDynamicColor = isDynamicColor, // 传给 MainScreen
-                    onToggleDynamicColor = ThemeManager::setDynamicColor, // 传入回调
+                    isDynamicColor = isDynamicColor,
+                    onToggleDynamicColor = ThemeManager::setDynamicColor,
+                    isIconHidden = isIconHidden,
+                    onToggleIconHidden = { hidden ->
+                        isIconHidden = hidden
+                        onEvent(MainActivity.MainUiEvent.ToggleIconHidden(hidden))
+                    },
                     onEvent = onEvent
                 )
             }

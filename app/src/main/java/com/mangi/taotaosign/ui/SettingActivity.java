@@ -20,6 +20,8 @@ import java.util.Map;
 
 import com.mangi.taotaosign.R;
 import com.google.android.material.color.DynamicColors;
+import com.mangi.taotaosign.ui.screen.GlobalSettingsHost;
+import com.mangi.taotaosign.ui.screen.SettingsCategoryData;
 import com.mangi.taotaosign.ui.theme.ThemeManager;
 import com.mangi.taotaosign.data.Config;
 import com.mangi.taotaosign.model.Model;
@@ -48,9 +50,8 @@ public class SettingActivity extends BaseActivity {
         }
         Model.initAllModel();
         Config.load(null);
-        // 设置语言和布局
+        // 设置语言并加载 Material 3 Compose 设置页
         LanguageUtil.setLocale(this);
-        setContentView(R.layout.activity_settings);
         // 处理返回键
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
@@ -77,9 +78,48 @@ public class SettingActivity extends BaseActivity {
                     }
                 }
         );
-        // 设置副标题（全局配置，运行状态按账号隔离）
-        setBaseSubtitle("全局配置 · 状态按账号隔离");
-        initializeTabs();
+        Map<String, ModelConfig> modelConfigMap = ModelTask.getModelConfigMap();
+        List<SettingsCategoryData> pages = new ArrayList<>();
+        for (ModelConfig config : modelConfigMap.values()) {
+            String title = config.getName() == null ? "" : config.getName();
+            List<com.mangi.taotaosign.model.ModelField<?>> fields = config.getFields() == null
+                    ? new ArrayList<>()
+                    : new ArrayList<>(config.getFields().values());
+            pages.add(new SettingsCategoryData(title, fields));
+        }
+        GlobalSettingsHost.attach(
+                this,
+                pages,
+                () -> {
+                    save();
+                    finish();
+                },
+                this::save,
+                () -> {
+                    Intent exportIntent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                    exportIntent.addCategory(Intent.CATEGORY_OPENABLE);
+                    exportIntent.setType("*/*");
+                    exportIntent.putExtra(Intent.EXTRA_TITLE, "config_v2.json");
+                    exportLauncher.launch(exportIntent);
+                },
+                () -> {
+                    Intent importIntent = new Intent(Intent.ACTION_GET_CONTENT);
+                    importIntent.addCategory(Intent.CATEGORY_OPENABLE);
+                    importIntent.setType("*/*");
+                    importIntent.putExtra(Intent.EXTRA_TITLE, "config_v2.json");
+                    importLauncher.launch(importIntent);
+                },
+                () -> {
+                    if (Config.resetGlobalSettings()) {
+                        resetCompleted = true;
+                        notifyHost();
+                        ToastUtil.INSTANCE.makeText(this, "全局设置已重置", Toast.LENGTH_SHORT).show();
+                        finish();
+                    } else {
+                        ToastUtil.INSTANCE.makeText(this, "全局设置重置失败", Toast.LENGTH_SHORT).show();
+                    }
+                }
+        );
     }
 
     private void initializeTabs() {
