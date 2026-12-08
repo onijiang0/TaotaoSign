@@ -9,6 +9,6 @@ internal class TaskFailureSummary {
     fun record(reason: String) { count++; if (reason == D11SingleSelection.SNAPSHOT_STALE) specificReason = reason }
 
     fun throwIfFailed() {
-        check(count == 0) { specificReason ?: "本轮有 $count 项操作失败，详情见任务日志" }
+        check(count == 0) { specificReason ?: "本轮有 $count 项未完成，见上方明细" }
     }
 }

@@ -35,4 +35,30 @@ class RequestFailureCircuitTest {
         failure.invoke(circuit, 2)
         assertEquals(false, allow.invoke(circuit))
     }
+
+    @Test fun threeUnsentNetworkFailuresPauseRoundUntilResetOrSuccessBeforeLimit() {
+        val circuit = RequestFailureCircuit()
+        assertTrue(circuit.allow())
+        assertFalse(circuit.isNetworkPaused())
+
+        assertEquals(1, circuit.unsentNetworkFailure(3))
+        assertEquals(2, circuit.unsentNetworkFailure(3))
+        assertTrue(circuit.allow())
+        assertFalse(circuit.isNetworkPaused())
+
+        // Success before hitting 3 resets the consecutive counter
+        circuit.success()
+        assertEquals(1, circuit.unsentNetworkFailure(3))
+        assertEquals(2, circuit.unsentNetworkFailure(3))
+        assertTrue(circuit.allow())
+
+        // 3rd consecutive unsent network error pauses the round
+        assertEquals(3, circuit.unsentNetworkFailure(3))
+        assertFalse(circuit.allow())
+        assertTrue(circuit.isNetworkPaused())
+
+        circuit.reset()
+        assertTrue(circuit.allow())
+        assertFalse(circuit.isNetworkPaused())
+    }
 }

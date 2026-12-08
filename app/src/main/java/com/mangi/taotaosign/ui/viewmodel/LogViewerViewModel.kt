@@ -36,10 +36,10 @@ import java.util.concurrent.atomic.AtomicLong
  * 日志 UI 状态
  */
 enum class LogCategoryFilter(val label: String) {
-    ALL("全部"),
     COIN("淘金币"),
     FARM("农场"),
     D11("双11"),
+    ALL("全部"),
     ERROR("错误")
 }
 
@@ -103,10 +103,11 @@ class LogViewerViewModel(application: Application) : AndroidViewModel(applicatio
         val changedFile = currentFilePath != path
         currentFilePath = path
         val unified = File(path).name.equals("record.log", ignoreCase = true)
+        val defaultFilter = if (unified) LogCategoryFilter.COIN else LogCategoryFilter.ALL
         _uiState.update {
             it.copy(
                 isUnifiedLog = unified,
-                categoryFilter = if (changedFile) LogCategoryFilter.ALL else it.categoryFilter
+                categoryFilter = if (changedFile) defaultFilter else it.categoryFilter
             )
         }
 

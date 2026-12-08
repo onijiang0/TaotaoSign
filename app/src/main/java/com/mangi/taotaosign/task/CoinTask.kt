@@ -435,7 +435,12 @@ class CoinTask : ModelTask() {
 
             // 2. 执行待浏览任务；每确认完成 1 项递增计数，跨过新档位立即复查领取，轮末再做兜底复查。
             for (t in planBrowse) {
-                if (RequestManager.isCircuitOpen()) break
+                if (RequestManager.isCircuitOpen()) {
+                    if (RequestManager.isNetworkPaused()) {
+                        logCoin("⏸️ 检测到断网暂停信号，提前结束本轮淘金币任务")
+                    }
+                    break
+                }
                 TaskTurnGate.withTurn("coin") {
                     execOneBrowseTask(t, onTaskProgressed = {
                         liveCompletedCount++
@@ -808,7 +813,11 @@ class CoinTask : ModelTask() {
                 if (!sessionValid()) { logCoinFailure("淘宝账号已变化，停止任务"); break }
                 RequestManager.requestString("mtop.taobao.pentaprism.scene.reportClick", clickReq.toString(), version = "1.0", needEcode = true)
                 if (RequestManager.isCircuitOpen()) {
-                    logCoinFailure("淘金币任务[$title] 请求熔断已打开，停止后续步骤")
+                    if (RequestManager.isNetworkPaused()) {
+                        logCoin("⏸️ 检测到断网暂停信号，暂不执行[$title]")
+                    } else {
+                        logCoinFailure("淘金币任务[$title] 请求熔断已打开，停止后续步骤")
+                    }
                     break
                 }
 
@@ -890,9 +899,11 @@ class CoinTask : ModelTask() {
                     needEcode = true
                 )
                 if (!sessionValid()) { logCoinFailure("淘宝账号已变化，停止处理开始回执"); break }
-                if (!isBizSuccess(startResp) && startResp.contains("REQUEST_SOURCE_REJECT", ignoreCase = true)) {
+                if (!isBizSuccess(startResp) && (startResp.contains("REQUEST_SOURCE_REJECT", ignoreCase = true) ||
+                        startResp.contains("FROM_FILTER_NOT_HIT", ignoreCase = true))
+                ) {
                     Status.setFlagToday("coin::reject::$id")
-                    logCoinFailure("淘金币任务[$title] 开始结算被拒(来源限制)，本轮不再发送心跳与结算请求")
+                    logCoin("ℹ️ 淘金币任务[$title] 服务端来源限制，今日跳过")
                     break
                 }
                 if (!isBizSuccess(startResp)) {

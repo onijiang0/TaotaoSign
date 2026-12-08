@@ -28,6 +28,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
 import org.json.JSONObject
 
 
@@ -43,6 +49,8 @@ import org.json.JSONObject
  */
 
 class FarmTask : ModelTask() {
+
+    internal enum class WateringReceipt { CONFIRMED, READY_TO_HARVEST, LIMIT_OR_EMPTY, UNCONFIRMED }
 
 
 
@@ -88,6 +96,43 @@ class FarmTask : ModelTask() {
         private fun logFarm(msg: String) = Log.farm(TAG, msg)
 
         private fun logFarmWarn(msg: String) = Log.farm(TAG, "⚠️ $msg")
+
+        internal fun classifyWateringResponse(resp: String): WateringReceipt {
+            if (resp.isBlank()) return WateringReceipt.UNCONFIRMED
+            val lower = resp.lowercase(java.util.Locale.ROOT)
+            if (lower.contains("fertilizer_not_enough") ||
+                lower.contains("not_enough") ||
+                lower.contains("reach_limit") ||
+                lower.contains("reach_upper_limit") ||
+                resp.contains("肥料不足") ||
+                resp.contains("已成熟")
+            ) {
+                return WateringReceipt.LIMIT_OR_EMPTY
+            }
+            val root = try {
+                Json.parseToJsonElement(resp) as? JsonObject
+            } catch (_: Throwable) {
+                null
+            } ?: return WateringReceipt.UNCONFIRMED
+            val ret = root["ret"] as? JsonArray
+            val retSuccess = ret != null && ret.isNotEmpty() && ret.all { elem ->
+                val code = (elem as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+                code != null && (code.equals("SUCCESS", true) || code.startsWith("SUCCESS::", true))
+            }
+            if (!retSuccess) return WateringReceipt.UNCONFIRMED
+            val data = root["data"] as? JsonObject
+            if (data == null || data.isEmpty()) return WateringReceipt.UNCONFIRMED
+            val errorCode = (data["errorCode"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+            val isSuccess = (data["isSuccess"] as? JsonPrimitive)?.booleanOrNull
+            if (errorCode.isNotEmpty() && !errorCode.equals("success", true)) return WateringReceipt.UNCONFIRMED
+            if (isSuccess == false) return WateringReceipt.UNCONFIRMED
+            val canExchange = (data["canExchange"] as? JsonPrimitive)?.contentOrNull
+            if (canExchange.equals("true", true)) return WateringReceipt.READY_TO_HARVEST
+            if (BusinessReceipt.isConfirmed(resp)) return WateringReceipt.CONFIRMED
+            val hasWateringPayload = listOf("canExchange", "plantInfo", "fertilizer", "currentProgress", "waterCount", "seedInfo")
+                .any { key -> data.containsKey(key) }
+            return if (hasWateringPayload) WateringReceipt.CONFIRMED else WateringReceipt.UNCONFIRMED
+        }
 
     }
 
@@ -260,6 +305,9 @@ class FarmTask : ModelTask() {
 
 
 
+        if (RequestManager.isNetworkPaused()) {
+            logFarm("⏸️ 检测到断网暂停信号，提前结束本轮芭芭农场任务")
+        }
         kotlinx.coroutines.currentCoroutineContext().ensureActive()
         failures.throwIfFailed()
         logFarm("🌱 芭芭农场任务流程结束")
@@ -1008,7 +1056,9 @@ class FarmTask : ModelTask() {
         TaskTurnGate.withTurn("farm") { processScene8773() }
 
         // 2. 处理主场景 5387 (核心集肥料面板，21项任务)
-        processScene5387()
+        if (!RequestManager.isCircuitOpen()) {
+            processScene5387()
+        }
 
     }
 
@@ -1552,7 +1602,11 @@ class FarmTask : ModelTask() {
                 if (!sessionValid()) { logFarmFailure("淘宝账号已变化，停止任务"); break }
                 RequestManager.requestString("mtop.taobao.pentaprism.scene.reportClick", clickReq.toString(), version = "1.0")
                 if (RequestManager.isCircuitOpen()) {
-                    logFarmFailure("农场任务[$title] 请求熔断已打开，停止后续步骤")
+                    if (RequestManager.isNetworkPaused()) {
+                        logFarm("⏸️ 检测到断网暂停信号，暂不执行[$title]")
+                    } else {
+                        logFarmFailure("农场任务[$title] 请求熔断已打开，停止后续步骤")
+                    }
                     break
                 }
 
@@ -2347,20 +2401,25 @@ class FarmTask : ModelTask() {
 
                 val resp = RequestManager.requestString("mtop.tmall.farm.orchard.plant.watering", waterReq, version = "1.0", needEcode = true)
 
+                if (RequestManager.isCircuitOpen()) break
 
-
-                if (BusinessReceipt.isConfirmed(resp)) {
-
-                    done++
-
-                    logFarm("💧 农场第 $i 次浇水成功")
-
-                } else {
-
-                    logFarmFailure("浇水第 $i 次停止: " + (if (resp.length > 80) resp.substring(0, 80) else resp))
-
-                    break
-
+                when (classifyWateringResponse(resp)) {
+                    WateringReceipt.CONFIRMED -> {
+                        done++
+                        logFarm("💧 农场第 $i 次浇水成功")
+                    }
+                    WateringReceipt.READY_TO_HARVEST -> {
+                        logFarm("🍎 农场果树已成熟待收获或换种，停止继续浇水")
+                        break
+                    }
+                    WateringReceipt.LIMIT_OR_EMPTY -> {
+                        logFarm("ℹ️ 农场肥料不足或已达浇水上限，停止继续浇水")
+                        break
+                    }
+                    WateringReceipt.UNCONFIRMED -> {
+                        logFarmFailure("浇水第 $i 次停止: " + (if (resp.length > 80) resp.substring(0, 80) else resp))
+                        break
+                    }
                 }
 
                 delay(2000L)

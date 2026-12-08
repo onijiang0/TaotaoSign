@@ -338,7 +338,7 @@ abstract class ModelTask : Model() {
         // 完成统计，补充结束时间
         stats.complete()
         if (getName() != "MAIN_TASK") {
-            Log.record(TAG, "任务 ${getName()} 完成，总耗时: ${endTime - startTime}ms")
+            Log.debug(TAG, "任务 ${getName()} 完成，总耗时 ${com.mangi.taotaosign.util.DurationFormatter.format(endTime - startTime)}")
             Log.record(TAG, stats.summary)
         }
     }
@@ -425,10 +425,11 @@ abstract class ModelTask : Model() {
                 val executionTime = System.currentTimeMillis() - startTime
                 if (success) {
                     successCount.incrementAndGet()
-                    Log.debug("任务[" + taskName + "]执行成功，耗时: " + executionTime + "ms")
+                    Log.debug("任务[" + taskName + "]执行成功，耗时 " + com.mangi.taotaosign.util.DurationFormatter.format(executionTime))
                 } else {
                     failureCount.incrementAndGet()
-                    Log.error("任务[" + taskName + "]执行失败，耗时: " + executionTime + "ms")
+                    // 失败结果由 CoroutineTaskRunner 统一记录，避免运行日志重复输出两条红字错误
+                    Log.debug("任务[" + taskName + "]执行失败，耗时 " + com.mangi.taotaosign.util.DurationFormatter.format(executionTime))
                 }
             }
         }
@@ -447,8 +448,8 @@ abstract class ModelTask : Model() {
             get() {
                 val totalTime = endTime - startTime
                 return String.format(
-                    "任务执行统计 - 总耗时: %dms, 成功: %d, 失败: %d, 跳过: %d",
-                    totalTime, successCount.get(), failureCount.get(), skippedCount.get()
+                    "任务执行统计 - 总耗时: %s, 成功: %d, 失败: %d, 跳过: %d",
+                    com.mangi.taotaosign.util.DurationFormatter.format(totalTime), successCount.get(), failureCount.get(), skippedCount.get()
                 )
             }
     }

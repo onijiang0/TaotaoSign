@@ -99,7 +99,7 @@ fun LogsContent(
             LogSectionCard(title = "日志查看") {
                 LogGroupRow(
                     title = "运行日志",
-                    subtitle = "按 全部 / 淘金币 / 农场 / 双11 / 错误 实时筛选",
+                    subtitle = "默认淘金币 · 支持 淘金币 / 农场 / 双11 / 全部 / 错误 切换",
                     icon = Icons.Rounded.Description,
                     onClick = { onEvent(MainActivity.MainUiEvent.OpenAllLog) }
                 )

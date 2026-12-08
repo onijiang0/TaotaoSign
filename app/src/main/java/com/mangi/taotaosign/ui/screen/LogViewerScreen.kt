@@ -271,7 +271,7 @@ fun LogViewerScreen(
                                     "capture.log" -> "SPY抓包日志"
                                     "manual_capture.log" -> "完整手动抓包日志"
                                     "error.log" -> "错误日志"
-                                    "record.log" -> "全部运行日志"
+                                    "record.log" -> "运行日志"
                                     "debug.log" -> "调试日志"
                                     else -> fileName
                                 }
@@ -285,11 +285,12 @@ fun LogViewerScreen(
                                     // ✅ 统一颜色
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
+                                val scopePrefix = if (state.isUnifiedLog) state.categoryFilter.label else fileName
                                 Text(
                                     text = when {
-                                        state.isLoading -> "$fileName · 加载中..."
-                                        state.isTruncated -> "$fileName · 最近 ${state.totalCount} 行（已截断较早记录）"
-                                        else -> "$fileName · ${state.totalCount} 行"
+                                        state.isLoading -> "$scopePrefix · 加载中..."
+                                        state.isTruncated -> "$scopePrefix · 最近 ${state.totalCount} 行（已截断较早记录）"
+                                        else -> "$scopePrefix · ${state.totalCount} 行"
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     // ✅ 统一颜色

@@ -28,6 +28,9 @@ object RequestManager {
     fun isCircuitOpen(): Boolean = !circuit.allow()
 
     @JvmStatic
+    fun isNetworkPaused(): Boolean = circuit.isNetworkPaused()
+
+    @JvmStatic
     fun lastResponseRetCode(): String? = lastRetCode.get()
 
     /** 仅当请求在客户端侧明确未发出（非超时）时返回 true，可用于安全回滚新建的待核实标记。 */
@@ -88,8 +91,8 @@ object RequestManager {
             val code = entity.responseRetCode?.takeIf { it.isNotBlank() } ?: extractRetCode(result)
             lastRetCode.set(code)
             if (result.isNullOrBlank() || isNetworkRetCode(code)) {
-                // 空响应或网络错误不提供业务结果，单独记录。
-                handleNetworkFailure(methodLog ?: "Unknown", "retCode=$code")
+                // 空响应或网络错误不提供业务结果，单独记录；客户端侧断网累计 3 次即暂停本轮。
+                handleNetworkFailure(methodLog ?: "Unknown", "retCode=$code", isUnsentClientNetworkRetCode(code))
             } else {
                 handleFailure(methodLog ?: "Unknown", "ret=FAIL")
             }
@@ -130,10 +133,19 @@ object RequestManager {
     }
 
     /**
-     * 网络层失败单独处理：不计入业务失败额度，避免一次网络抖动把整轮判失败。
-     * 只有连续大量网络失败（默认 3×阈值）才短暂熔断，给出可供排查的日志。
+     * 网络层失败单独处理：不计入业务失败额度。
+     * 客户端侧明确未发出的断网（ANDROID_SYS_NETWORK_ERROR 等）连续 3 次即暂停本轮后续请求，
+     * 不加冷却，也不拉黑任务。
      */
-    private fun handleNetworkFailure(method: String, detail: String) {
+    private fun handleNetworkFailure(method: String, detail: String, unsentClientNetwork: Boolean = false) {
+        if (unsentClientNetwork) {
+            val currentCount = circuit.unsentNetworkFailure(3)
+            Log.debug(TAG, "客户端断网 ($currentCount/3) | Method: $method | $detail（不计入业务失败）")
+            if (currentCount == 3) {
+                Log.record(TAG, "⚠️ 检测到淘宝后台断网（连续 3 次），已提前暂停本轮（未拉黑任务）")
+            }
+            return
+        }
         val maxCount = (BaseModel.setMaxErrorCount.value ?: 8).coerceAtLeast(1)
         val currentCount = circuit.networkFailure(maxCount)
         val limit = (maxCount * 3).coerceAtLeast(6)

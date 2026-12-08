@@ -157,7 +157,7 @@ class MainActivity : ComponentActivity() {
             MainUiEvent.OpenOtherLog -> openLogFile(Files.getOtherLogFile(), "其他日志")
             MainUiEvent.OpenGithub -> {}
             MainUiEvent.OpenErrorLog -> openLogFile(Files.getErrorLogFile(), "错误日志")
-            MainUiEvent.OpenAllLog -> openLogFile(Files.getRecordLogFile(), "全部运行日志")
+            MainUiEvent.OpenAllLog -> openLogFile(Files.getRecordLogFile(), "运行日志")
             MainUiEvent.OpenDebugLog -> openLogFile(Files.getDebugLogFile(), "调试日志")
             is MainUiEvent.ToggleIconHidden -> {
                 val shouldHide = event.isHidden

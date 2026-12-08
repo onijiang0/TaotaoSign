@@ -112,7 +112,7 @@ public class MtopBridge implements RpcBridge {
                 Object raw = XposedHelpers.callMethod(resp, "getBytedata");
                 String retCode = readRetCode(resp);
                 if (ret == null || raw == null) {
-                    Log.record(TAG, "[Mtop状态] " + api + " 第" + (i + 1) + "/" + maxTries + "次 "
+                    Log.debug(TAG, "[Mtop状态] " + api + " 第" + (i + 1) + "/" + maxTries + "次 "
                             + MtopStatusDiagnostics.describe(resp, ret, raw));
                 }
                 String body = raw instanceof byte[] ? new String((byte[]) raw) : raw == null ? "" : raw.toString();

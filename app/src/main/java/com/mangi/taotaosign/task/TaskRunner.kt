@@ -8,6 +8,7 @@ import com.mangi.taotaosign.hook.HookUtil
 import com.mangi.taotaosign.model.BaseModel
 import com.mangi.taotaosign.model.CustomSettings
 import com.mangi.taotaosign.model.Model
+import com.mangi.taotaosign.util.DurationFormatter
 import com.mangi.taotaosign.util.Log
 import com.mangi.taotaosign.util.Notify
 import com.mangi.taotaosign.util.TimeUtil
@@ -198,7 +199,7 @@ class CoroutineTaskRunner(allModels: List<Model>) {
             }
 
             val roundTime = System.currentTimeMillis() - roundStartTime
-            Log.record(TAG, "✅ [第 $round/$totalRounds 轮] 结束(交替执行)，耗时: ${roundTime}ms")
+            Log.record(TAG, "✅ 第 $round/$totalRounds 轮结束（交替执行）· 耗时 ${DurationFormatter.format(roundTime)}")
             return@coroutineScope
         }
 
@@ -214,7 +215,7 @@ class CoroutineTaskRunner(allModels: List<Model>) {
         }
 
         val roundTime = System.currentTimeMillis() - roundStartTime
-        Log.record(TAG, "✅ [第 $round/$totalRounds 轮] 结束，耗时: ${roundTime}ms")
+        Log.record(TAG, "✅ 第 $round/$totalRounds 轮结束 · 耗时 ${DurationFormatter.format(roundTime)}")
     }
 
     /**
@@ -344,15 +345,16 @@ class CoroutineTaskRunner(allModels: List<Model>) {
                 }
                 ModelTask.StartResult.FAILED -> {
                     failureCount.incrementAndGet()
-                    TaskRunState.set(stateId, "FAILED", "Task failed: ${task.lastRunError?.message}")
-                    Log.error(TAG, "❌ 失败: $taskId (${task.lastRunError?.message})")
+                    val reason = task.lastRunError?.message ?: "未知异常"
+                    TaskRunState.set(stateId, "FAILED", "Task failed: $reason")
+                    Log.error(TAG, "$taskId 未全部完成（耗时 ${DurationFormatter.format(time)}）：$reason")
                 }
                 ModelTask.StartResult.COMPLETED -> {
                     completed = true
                     successCount.incrementAndGet()
                     taskExecutionTimes[taskId] = time
                     TaskRunState.set(stateId, "IDLE", "Task finished")
-                    Log.record(TAG, "✅ 完成: $taskId (耗时: ${time}ms)")
+                    Log.record(TAG, "✅ 完成：$taskId（耗时 ${DurationFormatter.format(time)}）")
                 }
             }
 
@@ -361,7 +363,7 @@ class CoroutineTaskRunner(allModels: List<Model>) {
             cancelledCount.incrementAndGet()
             cooldownUntil = System.currentTimeMillis() + 5 * 60 * 1000L
             TaskRunState.set(stateId, "COOLDOWN", "Timed out; cooling down for 5 minutes")
-            Log.error(TAG, "⏰ 超时取消: $taskId (${time}ms > ${DEFAULT_TASK_TIMEOUT}ms)，已设置5分钟冷却")
+            Log.error(TAG, "超时取消：$taskId（${DurationFormatter.format(time)}），已进入 5 分钟冷却")
         } catch (e: CancellationException) {
             TaskRunState.set(stateId, "COOLDOWN", "Cancelled; cooling down for 5 minutes")
             throw e
@@ -369,7 +371,7 @@ class CoroutineTaskRunner(allModels: List<Model>) {
             val time = System.currentTimeMillis() - startTime
             failureCount.incrementAndGet()
             TaskRunState.set(stateId, "FAILED", "Task failed: ${e.message}")
-            Log.error(TAG, "❌ 失败: $taskId (${e.message})")
+            Log.error(TAG, "$taskId 执行异常（耗时 ${DurationFormatter.format(time)}）：${e.message}")
         }
         return completed
     }
@@ -377,7 +379,7 @@ class CoroutineTaskRunner(allModels: List<Model>) {
     private fun scheduleNext() {
         try {
             ApplicationHook.scheduleNextExecutionInternal(ApplicationHook.lastExecTime)
-            Log.record(TAG, "ℹ️ 旧间隔调度已移除，本次未安排下一次间隔执行")
+            Log.debug(TAG, "旧间隔调度已移除，本次未安排下一次间隔执行")
         } catch (e: Exception) {
             Log.printStackTrace(TAG, "调度失败", e)
         }
@@ -401,19 +403,15 @@ class CoroutineTaskRunner(allModels: List<Model>) {
     @SuppressLint("DefaultLocale")
     private fun printExecutionSummary(startTime: Long, endTime: Long) {
         val totalTime = endTime - startTime
-        val avgTime = if (taskExecutionTimes.isNotEmpty()) taskExecutionTimes.values.average() else 0.0
-
-        Log.record(TAG, "📈 === 执行统计 ===")
-        Log.record(TAG, "⏱️ 总耗时: ${totalTime}ms")
-        Log.record(TAG, "✅ 成功: ${successCount.get()} | ❌ 失败: ${failureCount.get()} | 🚫 取消/超时: ${cancelledCount.get()} | ⏭️ 跳过: ${skippedCount.get()}")
-        if (taskExecutionTimes.isNotEmpty()) {
-            Log.record(TAG, "⚡ 平均耗时: %.0fms".format(avgTime))
-        }
+        val avgText = if (taskExecutionTimes.isNotEmpty()) {
+            " · 平均 ${DurationFormatter.format(taskExecutionTimes.values.average().toLong())}"
+        } else ""
+        Log.record(TAG, "📊 本轮统计 · 总耗时 ${DurationFormatter.format(totalTime)}$avgText")
+        Log.record(TAG, "✅ 成功 ${successCount.get()} · ❌ 失败 ${failureCount.get()} · 🚫 超时/取消 ${cancelledCount.get()} · ⏭️ 跳过 ${skippedCount.get()}")
 
         val nextTime = ApplicationHook.nextExecutionTime
         if (nextTime > 0) {
-            Log.record(TAG, "📅 下次: ${TimeUtil.getCommonDate(nextTime)}")
+            Log.record(TAG, "📅 下次执行：${TimeUtil.getCommonDate(nextTime)}")
         }
-        Log.record(TAG, "============================")
     }
 }
