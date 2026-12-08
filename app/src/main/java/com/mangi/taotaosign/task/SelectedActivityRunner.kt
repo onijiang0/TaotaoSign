@@ -16,16 +16,24 @@ internal object SelectedActivityRunner {
         }
         val fingerprint = bound.fingerprint ?: error("任务快照不可用，请重新查询")
         val selected = SelectedActivityTask.Description(bound.id, bound.title, fingerprint)
-        val ok = SelectedActivityTask.execute(selected, {
+        val ok = if (valid()) {
             val response = ActivityTaskQueries.fetch(category)
-            if (!response.first) null else ActivityTaskQueries.rawItems(response.second)
-        }, ::valid) { raw ->
-            when (category) {
-                "coin" -> CoinTask().runSelectedBrowse(raw, ::valid)
-                "farm" -> FarmTask().runSelectedBrowse(raw, ::valid)
-                else -> error("不支持的任务类型")
-            }
-        }
+            val items = if (!response.first) null else ActivityTaskQueries.rawItems(response.second)
+            if (items != null && valid()) {
+                val browseRaw = SelectedActivityTask.select(items, selected)
+                val jumpRaw = if (browseRaw == null) SelectedActivityTask.selectJump(items, selected) else null
+                val targetRaw = browseRaw ?: jumpRaw
+                if (targetRaw != null && valid()) {
+                    val isJumpSelected = jumpRaw != null
+                    when (category) {
+                        "coin" -> CoinTask().runSelectedTask(targetRaw, isJumpSelected = isJumpSelected, ::valid)
+                        "farm" -> if (isJumpSelected) FarmTask().runSelectedJump(targetRaw, ::valid) else FarmTask().runSelectedBrowse(targetRaw, ::valid)
+                        else -> error("不支持的任务类型")
+                    }
+                    true
+                } else false
+            } else false
+        } else false
         check(ok) { "账号或任务信息已变化，请刷新列表并重新确认" }
     }
 }

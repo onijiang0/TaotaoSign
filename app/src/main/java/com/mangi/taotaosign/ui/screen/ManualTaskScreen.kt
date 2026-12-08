@@ -1,6 +1,7 @@
 package com.mangi.taotaosign.ui.screen
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -33,6 +34,7 @@ import androidx.compose.material.icons.outlined.Pets
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.VerifiedUser
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -40,6 +42,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -104,6 +107,11 @@ fun ManualTaskScreen(
     onCoinListRefresh: () -> Unit,
     onFarmListRefresh: () -> Unit,
     onPendingRelease: (String) -> Unit,
+    fakeJumpTestMessage: String = "",
+    fakeJumpTestBusy: Boolean = false,
+    fakeJumpRecentLogs: List<String> = emptyList(),
+    onFakeJumpTestClick: (String) -> Unit = {},
+    onOpenFakeJumpLogClick: () -> Unit = {},
     probeMessage: String,
     probeBusy: Boolean = false,
     taskActionBusy: Boolean = false,
@@ -436,6 +444,15 @@ fun ManualTaskScreen(
                         }
 
                         DebugTab.DIAGNOSTICS -> {
+                            item {
+                                FakeJumpDiagnosticCard(
+                                    message = fakeJumpTestMessage,
+                                    busy = fakeJumpTestBusy,
+                                    recentLogs = fakeJumpRecentLogs,
+                                    onRunTest = onFakeJumpTestClick,
+                                    onOpenLog = onOpenFakeJumpLogClick
+                                )
+                            }
                             item {
                                 ElevatedCard(
                                     modifier = Modifier.fillMaxWidth(),
@@ -952,6 +969,134 @@ private fun D11DebugRow(
 }
 
 @Composable
+private fun FakeJumpDiagnosticCard(
+    message: String,
+    busy: Boolean,
+    recentLogs: List<String>,
+    onRunTest: (String) -> Unit,
+    onOpenLog: () -> Unit
+) {
+    val targets = remember {
+        listOf(
+            "支付宝" to "alipays://platformapi/startapp?appId=20000067",
+            "快手" to "ksnebula://home",
+            "菜鸟" to "cainiao://home",
+            "闲鱼" to "fleamarket://home"
+        )
+    }
+    var selectedUri by remember { mutableStateOf(targets.first().second) }
+
+    ElevatedCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.elevatedCardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        ),
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 1.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Rounded.SwapHoriz,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("虚假跳转专项测试", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            }
+            Text(
+                "默认开启虚假跳转（前台不切出），每次测试与真实跳转任务都会落盘记录至 fake_jump.log。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                targets.forEach { (label, uri) ->
+                    FilterChip(
+                        selected = selectedUri == uri,
+                        onClick = { selectedUri = uri },
+                        enabled = !busy,
+                        label = { Text(label, fontSize = 12.sp, maxLines = 1) }
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilledTonalButton(
+                    onClick = { onRunTest(selectedUri) },
+                    enabled = !busy,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                ) {
+                    Text(if (busy) "测试中…" else "一键测试虚假跳转", fontSize = 12.sp, maxLines = 1)
+                }
+                OutlinedButton(
+                    onClick = onOpenLog,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                ) {
+                    Text("查看落盘日志", fontSize = 12.sp, maxLines = 1)
+                }
+            }
+            if (message.isNotBlank()) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer
+                ) {
+                    Text(
+                        message,
+                        modifier = Modifier.padding(12.dp),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+            Text(
+                "最近落盘记录",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary
+            )
+            if (recentLogs.isEmpty()) {
+                Text(
+                    "暂无落盘记录，点击上方按钮或运行跳转任务后自动写入",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    recentLogs.forEach { line ->
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer
+                        ) {
+                            Text(
+                                text = line,
+                                modifier = Modifier.padding(10.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun ReadOnlyTaskRow(
     row: D11ProgressRow,
     loading: Boolean,
@@ -962,7 +1107,8 @@ private fun ReadOnlyTaskRow(
         InfoBannerCard(row.title)
         return
     }
-    val runnable = row.entryType == "浏览" && D11ProgressList.canRun(row)
+    val isFakeJump = row.entryType == "虚假跳转"
+    val runnable = (row.entryType == "浏览" || isFakeJump) && D11ProgressList.canRun(row)
     ElevatedCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -1012,7 +1158,7 @@ private fun ReadOnlyTaskRow(
                 ) {
                     Icon(Icons.Outlined.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(2.dp))
-                    Text("单独运行", fontSize = 13.sp)
+                    Text(if (isFakeJump) "虚假跳转" else "单独运行", fontSize = 13.sp)
                 }
             }
         }

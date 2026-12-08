@@ -12,7 +12,9 @@ internal object D11TaskIdentity {
     /** A previously verified snapshot may have a new display title, but must retain its full target. */
     fun fingerprintVerified(raw: String): String? = fingerprint(raw, true)
 
-    private fun fingerprint(raw: String, allowRenamedJump: Boolean): String? {
+    fun fingerprintJump(raw: String): String? = fingerprint(raw, allowRenamedJump = false, allowAnyJump = true)
+
+    private fun fingerprint(raw: String, allowRenamedJump: Boolean, allowAnyJump: Boolean = false): String? {
         val item = try { Json.parseToJsonElement(raw) as? JsonObject } catch (_: Exception) { null } ?: return null
         fun JsonObject.value(key: String) = (this[key] as? JsonPrimitive)?.contentOrNull.orEmpty()
         val params = item["taskParams"] as? JsonObject ?: return null
@@ -25,7 +27,7 @@ internal object D11TaskIdentity {
         val mode = item.value("assetsMode")
         val verifiedJump = type == "task_jump" && (allowRenamedJump || title in setOf("好物沉浸看", "好物随心逛")) &&
             actionType == "ACTION_ND" && mode == "REMOTE" && action.startsWith("https://")
-        if (type !in setOf("task_browse", "system_task_browse") && !verifiedJump) return null
+        if (!allowAnyJump && type !in setOf("task_browse", "system_task_browse") && !verifiedJump) return null
         if (title.isBlank() || action.isBlank() || action.length > 8192 ||
             InteractiveTaskFilter.isInteractiveTask(type, actionType, action, title, assets.value("desc"), mode)) return null
         val base = action.substringBefore('?').substringBefore('#')

@@ -80,7 +80,7 @@ class FarmTask : ModelTask() {
 
         val farmTaskJump = BooleanModelField("farm_task_jump", "端内跳转模拟类(特价版/闲鱼/拍照等)", true)
 
-        val farmTaskExternal = BooleanModelField("farm_task_external", "外部App跳转类(快手/头条/美团等)", false, "默认关闭；开启后默认走虚假跳转（前台不切出），可在调度设置切换真实跳转。")
+        val farmTaskExternal = BooleanModelField("farm_task_external", "外部App跳转类(默认虚假跳转)", true, "默认开启并走虚假跳转（不切出淘宝前台）；可在调度设置切换真实跳转。")
 
         val farmTaskShare = BooleanModelField("farm_task_share", "分享助力类(做不了默认关)", false)
 
@@ -1540,6 +1540,32 @@ class FarmTask : ModelTask() {
         failures.throwIfFailed()
     }
 
+    internal suspend fun runSelectedJump(raw: String, sessionValid: () -> Boolean) {
+        failures = TaskFailureSummary()
+        check(sessionValid()) { "淘宝账号已变化，请重新查询" }
+        val task = JSONObject(raw)
+        val params = task.optJSONObject("taskParams") ?: error("任务参数不可用")
+        val scene = params.optString("sceneId", "5387").takeIf { it.matches(Regex("[0-9]{1,12}")) } ?: error("任务场景不可用")
+        val did = params.optString("deliveryId", "")
+        check(did.isNotBlank()) { "任务条目标识不可用，请重新查询" }
+        check(!Status.hasFlagToday("farm::reject::$scene::$did") && !Status.hasFlagToday("farm::done::$scene::$did")) {
+            "任务已处理或处于保护状态，请先核对淘宝进度"
+        }
+        val assets = task.optJSONObject("assets")
+        val title = assets?.optString("title", "").orEmpty()
+        val action = assets?.optString("action", "").orEmpty()
+        val landingUrl = params.optString("landingUrl", "")
+            .ifEmpty { params.optJSONObject("extra")?.optString("landingUrl", "") ?: "" }
+            .ifEmpty { assets?.optJSONObject("extra")?.optString("landingUrl", "") ?: "" }
+        val androidAppName = assets?.optJSONObject("extra")?.optString("androidAppName", "") ?: ""
+        val isThirdParty = FakeJumpCoordinator.isDispatchableExternalScheme(action) ||
+            action.contains("goofish.com", ignoreCase = true) ||
+            androidAppName.isNotEmpty() ||
+            listOf("快手", "美团", "头条", "趣头条", "菜鸟", "百度", "闲鱼", "支付宝", "蚂蚁庄园").any { title.contains(it) }
+        executeFarmJumpTask(scene, did, title, action, params, isThirdParty = isThirdParty, landingUrl = landingUrl)
+        failures.throwIfFailed()
+    }
+
     private suspend fun executeFarmBrowseTask(
         sceneId: String,
         did: String,
@@ -2039,7 +2065,9 @@ class FarmTask : ModelTask() {
                 val jumped = com.mangi.taotaosign.util.ActivityJumpHelper.jumpToExternalApp(
                     resolvedAction = resolvedAction,
                     landingUrl = resolvedLandingUrl,
-                    stayDurationMs = 4500L
+                    stayDurationMs = 4500L,
+                    board = "farm",
+                    taskTitle = title
                 ) { logFarm(it) }
 
                 if (!jumped) {
@@ -2061,7 +2089,9 @@ class FarmTask : ModelTask() {
                     ActivityJumpHelper.simulateFakeJump(
                         resolvedAction = resolvedAction,
                         landingUrl = resolvedLandingUrl,
-                        stayDurationMs = 5200L
+                        stayDurationMs = 5200L,
+                        board = "farm",
+                        taskTitle = title
                     ) { logFarm(it) }
                 } else {
                     logFarm("⏳ 农场跳转任务[$title] 页面停留模拟中 (5.2秒)...")

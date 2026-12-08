@@ -361,6 +361,17 @@ public class Config {
             }
         }
         INSTANCE.syncToModels();
+        FakeJumpConfigMigration.applyOnceIfNeeded(
+                Files.CONFIG_DIR,
+                () -> {
+                    com.mangi.taotaosign.model.BaseModel.Companion.getFakeExternalJump().setObjectValue(Boolean.TRUE);
+                    com.mangi.taotaosign.task.CoinTask.Companion.getBrowseTaskExternal().setObjectValue(Boolean.TRUE);
+                    com.mangi.taotaosign.task.FarmTask.Companion.getFarmTaskExternal().setObjectValue(Boolean.TRUE);
+                    com.mangi.taotaosign.task.D11Task.Companion.getD11TaskExternal().setObjectValue(Boolean.TRUE);
+                    return kotlin.Unit.INSTANCE;
+                },
+                () -> Boolean.TRUE.equals(save(userId, true))
+        );
         INSTANCE.setInit(true);
         INSTANCE.loadedUserId = StringUtil.isEmpty(userId) ? "default_tb_user" : userId;
         TaskCommon.update();

@@ -52,7 +52,7 @@ class D11Task(private val singleTitle: String? = null, private val bound: D11Bou
         val d11Do = BooleanModelField("d11_do", "执行双11任务", false, "开启后会先查询，再执行活动任务；关闭后不会执行或领取奖励。")
         val d11TaskBrowse = BooleanModelField("d11_task_browse", "商品与店铺浏览类", true)
         val d11TaskJump = BooleanModelField("d11_task_jump", "端内跳转其他应用类(逛庄园/农场等)", true)
-        val d11TaskExternal = BooleanModelField("d11_task_external", "外部App跳转类(快手/头条等)", false, "默认关闭；开启后默认走虚假跳转（前台不切出），可在调度设置切换真实跳转。")
+        val d11TaskExternal = BooleanModelField("d11_task_external", "外部App跳转类(默认虚假跳转)", true, "默认开启并走虚假跳转（不切出淘宝前台）；可在调度设置切换真实跳转。")
         val d11Award = BooleanModelField("d11_award", "双11奖励自动领取", true)
         val d11TaskShare = BooleanModelField("d11_task_share", "分享助力类(做不了默认关)", false)
         val d11TaskGame = BooleanModelField("d11_task_game", "游戏互动类(做不了默认关)", false)
@@ -581,7 +581,9 @@ class D11Task(private val singleTitle: String? = null, private val bound: D11Bou
                         val jumped = com.mangi.taotaosign.util.ActivityJumpHelper.jumpToExternalApp(
                             resolvedAction = action,
                             landingUrl = landingUrl,
-                            stayDurationMs = 4500L
+                            stayDurationMs = 4500L,
+                            board = "d11",
+                            taskTitle = title
                         ) { logD11(it) }
                         if (!jumped) {
                             logD11("活动项[$title] 第 $round/$loopCount 轮 外部跳转模拟中(5.2秒)...")
@@ -610,7 +612,9 @@ class D11Task(private val singleTitle: String? = null, private val bound: D11Bou
                         if (BaseModel.fakeExternalJump.value && FakeJumpCoordinator.isDispatchableExternalScheme(action)) {
                             ActivityJumpHelper.simulateFakeJump(
                                 resolvedAction = action,
-                                stayDurationMs = 5200L
+                                stayDurationMs = 5200L,
+                                board = "d11",
+                                taskTitle = title
                             ) { logD11(it) }
                         } else {
                             logD11("活动项[$title] 第 $round/$loopCount 轮 端内跳转模拟中(5.2秒)...")

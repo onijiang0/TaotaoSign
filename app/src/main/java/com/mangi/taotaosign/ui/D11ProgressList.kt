@@ -16,7 +16,8 @@ object D11ProgressList {
         val max = match.groupValues[2].toLongOrNull() ?: return false
         return max > 0 && count < max
     }
-    fun entry(row: D11ProgressRow): CustomTask? = if (row.entryType == "浏览") CustomTask.D11_SINGLE_SELECTED else browseEntry(row.title)
+    fun entry(row: D11ProgressRow): CustomTask? =
+        if (row.entryType == "浏览" || row.entryType == "虚假跳转") CustomTask.D11_SINGLE_SELECTED else browseEntry(row.title)
     fun browseEntry(title: String): CustomTask? = when (title) {
         "好物沉浸看" -> CustomTask.D11_SINGLE_GOODS
         "好物随心逛" -> CustomTask.D11_SINGLE_WANDER

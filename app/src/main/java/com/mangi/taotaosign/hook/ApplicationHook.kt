@@ -1155,7 +1155,9 @@ class ApplicationHook {
 
                 override fun onActivityStarted(activity: Activity) {}
 
-                override fun onActivityPaused(activity: Activity) {}
+                override fun onActivityPaused(activity: Activity) {
+                    lastActivityPausedAtMs = android.os.SystemClock.elapsedRealtime()
+                }
 
                 override fun onActivityStopped(activity: Activity) {}
 
@@ -1662,6 +1664,10 @@ class ApplicationHook {
         @JvmField
         @Volatile
         var topActivity: java.lang.ref.WeakReference<Activity>? = null
+
+        @JvmField
+        @Volatile
+        var lastActivityPausedAtMs: Long = 0L
 
 
 

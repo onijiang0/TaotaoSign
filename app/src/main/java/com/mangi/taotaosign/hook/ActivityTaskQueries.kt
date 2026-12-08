@@ -19,21 +19,34 @@ internal object ActivityTaskQueries {
             return false to "查询失败：淘宝账号已变化，请重新查询"
         val lines = ActivityTaskList.summarize(result.second)
         val items = rawItems(result.second) ?: return false to "查询失败：任务列表无法解析"
-        val descriptions = items.mapNotNull { SelectedActivityTask.describe(it) }
+        val browseDescriptions = items.mapNotNull { SelectedActivityTask.describe(it) }
+        val jumpDescriptions = items.mapNotNull { raw ->
+            if (SelectedActivityTask.describe(raw) == null) SelectedActivityTask.describeJump(raw) else null
+        }
+        val allDescriptions = browseDescriptions + jumpDescriptions
         val bindings = ActivitySnapshotStore.forCategory(category) ?: return false to "查询失败：不支持的活动"
-        val tokens = descriptions.filter { description ->
-            descriptions.count { it.id == description.id } == 1 && SelectedActivityTask.select(items, description) != null
-        }.associate { d -> d.id to bindings.issueFlexible(before, generation, d.title, d.id, d.fingerprint, android.os.SystemClock.elapsedRealtime()) }
+        val nowMs = android.os.SystemClock.elapsedRealtime()
+        val browseTokens = browseDescriptions.filter { description ->
+            allDescriptions.count { it.id == description.id } == 1 && SelectedActivityTask.select(items, description) != null
+        }.associate { d -> d.id to bindings.issueFlexible(before, generation, d.title, d.id, d.fingerprint, nowMs) }
+        val jumpTokens = jumpDescriptions.filter { description ->
+            allDescriptions.count { it.id == description.id } == 1 && SelectedActivityTask.selectJump(items, description) != null
+        }.associate { d -> d.id to bindings.issueFlexible(before, generation, d.title, d.id, d.fingerprint, nowMs) }
         return true to lines.map { line ->
             val id = Regex(" \\| ID=([0-9]{1,24})$").find(line)?.groupValues?.get(1)
-            val token = id?.let { tokens[it] }
-            if (token != null) "$line | 入口=$token | 类型=浏览" else {
-                val candidates = items.filter { raw ->
-                    runCatching { Json.parseToJsonElement(raw).jsonObject["taskParams"]?.jsonObject?.get("deliveryId")?.jsonPrimitive?.contentOrNull == id }.getOrDefault(false)
+            val browseToken = id?.let { browseTokens[it] }
+            val jumpToken = id?.let { jumpTokens[it] }
+            when {
+                browseToken != null -> "$line | 入口=$browseToken | 类型=浏览"
+                jumpToken != null -> "$line | 入口=$jumpToken | 类型=虚假跳转"
+                else -> {
+                    val candidates = items.filter { raw ->
+                        runCatching { Json.parseToJsonElement(raw).jsonObject["taskParams"]?.jsonObject?.get("deliveryId")?.jsonPrimitive?.contentOrNull == id }.getOrDefault(false)
+                    }
+                    val reason = if (candidates.size == 1) SelectedActivityTask.unavailableReason(candidates.single())
+                        else "任务 ID 缺失或不唯一，请刷新列表"
+                    "$line | 原因=$reason"
                 }
-                val reason = if (candidates.size == 1) SelectedActivityTask.unavailableReason(candidates.single())
-                    else "任务 ID 缺失或不唯一，请刷新列表"
-                "$line | 原因=$reason"
             }
         }.joinToString("\n")
     }

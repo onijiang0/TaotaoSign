@@ -26,6 +26,7 @@ import com.mangi.taotaosign.ui.screen.ManualTaskScreen
 import com.mangi.taotaosign.ui.theme.AppTheme
 import com.mangi.taotaosign.ui.theme.ThemeManager
 import com.mangi.taotaosign.util.DataStore
+import com.mangi.taotaosign.util.FakeJumpAuditStore
 import com.mangi.taotaosign.util.Files
 import com.mangi.taotaosign.util.ToastUtil
 import kotlinx.coroutines.CoroutineScope
@@ -35,6 +36,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -62,6 +64,8 @@ class ManualTaskActivity : ComponentActivity() {
     private val activityListMutex = Mutex()
     private val commandJobs = mutableMapOf<String, Job>()
     private var evidenceMessage by mutableStateOf("")
+    private var fakeJumpTestMessage by mutableStateOf("")
+    private var fakeJumpRecentLogs by mutableStateOf<List<String>>(emptyList())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -92,6 +96,11 @@ class ManualTaskActivity : ComponentActivity() {
                     onCoinListRefresh = { sendPendingCommand("coin-list") },
                     onFarmListRefresh = { sendPendingCommand("farm-list") },
                     onPendingRelease = { sendPendingCommand("release", it) },
+                    fakeJumpTestMessage = fakeJumpTestMessage,
+                    fakeJumpTestBusy = requests.isBusy("fake-jump-test"),
+                    fakeJumpRecentLogs = fakeJumpRecentLogs,
+                    onFakeJumpTestClick = { scheme -> sendPendingCommand("fake-jump-test", scheme) },
+                    onOpenFakeJumpLogClick = { openFakeJumpLog() },
                     probeMessage = probeMessage,
                     probeBusy = probeRequestId != null,
                     taskActionBusy = sendingTask,
@@ -110,6 +119,7 @@ class ManualTaskActivity : ComponentActivity() {
         coinListMessage = ""
         farmListMessage = ""
         pendingMessage = "请重新查询当前账号的待核实记录"
+        refreshFakeJumpAuditLogs()
         statusJob?.cancel()
         statusJob = lifecycleScope.launch {
             while (true) {
@@ -147,6 +157,7 @@ class ManualTaskActivity : ComponentActivity() {
         if (operation == "evidence") { evidenceEntries = emptyList(); evidenceMessage = "正在查询…" }
         if (operation == "coin-list") coinListMessage = "正在等待只读查询…"
         if (operation == "farm-list") farmListMessage = "正在等待只读查询…"
+        if (operation == "fake-jump-test") fakeJumpTestMessage = "正在淘宝进程内执行虚假跳转测试（约 1.5 秒）…"
         if (operation == "list" || operation == "release") pendingMessage = "正在等待淘宝模块回执…"
         val job = lifecycleScope.launch {
             try {
@@ -169,6 +180,10 @@ class ManualTaskActivity : ComponentActivity() {
                 when (operation) {
                     "coin-list" -> coinListMessage = message.ifBlank { "查询失败：宿主未返回结果" }
                     "farm-list" -> farmListMessage = message.ifBlank { "查询失败：宿主未返回结果" }
+                    "fake-jump-test" -> {
+                        fakeJumpTestMessage = message.ifBlank { "测试失败：宿主未返回结果" }
+                        refreshFakeJumpAuditLogs()
+                    }
                     "list", "evidence" -> {
                         if (reply?.resultCode != Activity.RESULT_OK) {
                             if (operation == "list") pendingMessage = message else evidenceMessage = message
@@ -198,6 +213,7 @@ class ManualTaskActivity : ComponentActivity() {
                     when (operation) {
                         "coin-list" -> coinListMessage = message
                         "farm-list" -> farmListMessage = message
+                        "fake-jump-test" -> fakeJumpTestMessage = message
                         "evidence" -> evidenceMessage = message
                         else -> pendingMessage = message
                     }
@@ -483,6 +499,29 @@ class ManualTaskActivity : ComponentActivity() {
             ?: error("找不到淘宝启动入口")
         launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         startActivity(launchIntent)
+    }
+
+    private fun refreshFakeJumpAuditLogs() {
+        lifecycleScope.launch(Dispatchers.IO) {
+            val lines = runCatching { FakeJumpAuditStore.readRecent(5) }.getOrDefault(emptyList())
+            withContext(Dispatchers.Main) {
+                fakeJumpRecentLogs = lines
+            }
+        }
+    }
+
+    private fun openFakeJumpLog() {
+        val logFile = Files.getFakeJumpLogFile()
+        if (!logFile.exists()) {
+            ToastUtil.showToast(this, "虚假跳转落盘日志尚未生成")
+            return
+        }
+        startActivity(
+            Intent(this, LogViewerActivity::class.java).apply {
+                data = logFile.toUri()
+                putExtra("title", "虚假跳转落盘日志")
+            }
+        )
     }
 
     private fun openRecordLog() {

@@ -18,6 +18,48 @@ internal class PendingCommandReceiver : BroadcastReceiver() {
         val reply = intent.getParcelableExtra<ResultReceiver>(HostCommandReply.RECEIVER) ?: return
         val id = intent.getStringExtra(HostCommandReply.REQUEST_ID) ?: return
         val operation = intent.getStringExtra(PendingCommand.OPERATION)
+        if (operation == "fake-jump-test") {
+            if (!fakeJumpTestBusy.compareAndSet(false, true)) {
+                HostCommandReply.send(reply, id, Activity.RESULT_CANCELED, "已有虚假跳转测试正在进行")
+                return
+            }
+            val pending = goAsync()
+            val targetUri = intent.getStringExtra(PendingCommand.RECORD_ID).orEmpty()
+                .ifBlank { "alipays://platformapi/startapp?appId=20000067" }
+            try {
+                Thread({
+                    try {
+                        val res = kotlinx.coroutines.runBlocking {
+                            com.mangi.taotaosign.util.ActivityJumpHelper.runFakeJumpSelfTest(
+                                targetUri = targetUri,
+                                stayDurationMs = 1500L
+                            )
+                        }
+                        HostCommandReply.send(
+                            reply,
+                            id,
+                            if (res.ok) Activity.RESULT_OK else Activity.RESULT_CANCELED,
+                            res.summary
+                        )
+                    } catch (t: Throwable) {
+                        HostCommandReply.send(
+                            reply,
+                            id,
+                            Activity.RESULT_CANCELED,
+                            "测试失败：${t.message ?: t.javaClass.simpleName}"
+                        )
+                    } finally {
+                        fakeJumpTestBusy.set(false)
+                        pending.finish()
+                    }
+                }, "TTS-fake-jump-test").start()
+            } catch (_: Throwable) {
+                fakeJumpTestBusy.set(false)
+                pending.finish()
+                HostCommandReply.send(reply, id, Activity.RESULT_CANCELED, "测试失败：无法启动测试线程")
+            }
+            return
+        }
         if (operation == "coin-list" || operation == "farm-list") {
             if (!listBusy.compareAndSet(false, true)) {
                 HostCommandReply.send(reply, id, Activity.RESULT_CANCELED, "已有任务列表查询正在进行")
@@ -88,5 +130,8 @@ internal class PendingCommandReceiver : BroadcastReceiver() {
         HostCommandReply.send(reply, id, code, data)
     }
 
-    companion object { private val listBusy = java.util.concurrent.atomic.AtomicBoolean(false) }
+    companion object {
+        private val listBusy = java.util.concurrent.atomic.AtomicBoolean(false)
+        private val fakeJumpTestBusy = java.util.concurrent.atomic.AtomicBoolean(false)
+    }
 }

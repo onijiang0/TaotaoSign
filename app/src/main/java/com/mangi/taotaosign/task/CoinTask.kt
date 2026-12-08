@@ -57,8 +57,8 @@ class CoinTask : ModelTask() {
         val browseSystemBrowse = BooleanModelField("browse_system_task_browse", "逛店铺/逛频道类", true)
         val browseTaskBrowse = BooleanModelField("browse_task_browse", "商品浏览类", true)
         val browseTaskJump = BooleanModelField("browse_task_jump", "端内跳转类", true)
-        val browseTaskExternal = BooleanModelField("browse_task_external", "外部App跳转类(快手/头条等)", false,
-            "默认关闭；开启后默认走虚假跳转（前台不切出），可在调度设置切换真实跳转。")
+        val browseTaskExternal = BooleanModelField("browse_task_external", "外部App跳转类(默认虚假跳转)", true,
+            "默认开启并走虚假跳转（不切出淘宝前台）；可在调度设置切换真实跳转。")
         val browseSystemShare = BooleanModelField("browse_system_task_share", "分享助力类(默认关)", false)
         val browseSystemCustomize = BooleanModelField("browse_system_task_customize", "游戏互动类(默认关)", false)
 
@@ -617,6 +617,10 @@ class CoinTask : ModelTask() {
     }
 
     internal suspend fun runSelectedBrowse(raw: String, sessionValid: () -> Boolean) {
+        runSelectedTask(raw, isJumpSelected = false, sessionValid = sessionValid)
+    }
+
+    internal suspend fun runSelectedTask(raw: String, isJumpSelected: Boolean, sessionValid: () -> Boolean) {
         failures = TaskFailureSummary()
         check(sessionValid()) { "淘宝账号已变化，请重新查询" }
         val task = JSONObject(raw)
@@ -627,13 +631,14 @@ class CoinTask : ModelTask() {
         check(!Status.hasFlagToday("coin::reject::$id") && !Status.hasFlagToday("coin::browse::$id::0")) { "任务已处理或处于保护状态，请先核对淘宝进度" }
         task.put("__title", title)
         task.put("__remain", progress.optInt("maxTimes", 0) - progress.optInt("times", 0))
-        execOneBrowseTask(task, sessionValid)
+        execOneBrowseTask(task, sessionValid = sessionValid, bypassJumpGate = isJumpSelected)
         failures.throwIfFailed()
     }
 
     private suspend fun execOneBrowseTask(
         t: JSONObject,
         sessionValid: () -> Boolean = { true },
+        bypassJumpGate: Boolean = false,
         onTaskProgressed: (suspend () -> Unit)? = null
     ) {
         if (!sessionValid()) { logCoinFailure("淘宝账号已变化，未执行所选任务"); return }
@@ -771,7 +776,7 @@ class CoinTask : ModelTask() {
                 title.contains("蚂蚁庄园")
 
         if (isThirdPartyApp) {
-            if (!browseTaskExternal.value) {
+            if (!bypassJumpGate && !browseTaskExternal.value) {
                 logCoin("淘金币任务[$title] 为第三方外部App跳转类(快手/头条/菜鸟/闲鱼/百度等)，已由设置关闭 (跳过)")
                 return
             }
@@ -790,7 +795,7 @@ class CoinTask : ModelTask() {
                 title.contains("去") ||
                 title.contains("打开"))
 
-        if (isJump && !isThirdPartyApp && !browseTaskJump.value) {
+        if (isJump && !isThirdPartyApp && !bypassJumpGate && !browseTaskJump.value) {
             logCoin("淘金币任务[$title] 为端内跳转类，已由设置关闭 (跳过)")
             return
         }
@@ -935,7 +940,9 @@ class CoinTask : ModelTask() {
                     val jumped = com.mangi.taotaosign.util.ActivityJumpHelper.jumpToExternalApp(
                         resolvedAction = action,
                         landingUrl = landingUrl,
-                        stayDurationMs = 4500L
+                        stayDurationMs = 4500L,
+                        board = "coin",
+                        taskTitle = title
                     ) { logCoin(it) }
                     if (!jumped) {
                         logCoin("淘金币跳转任务[$title] 页面停留模拟中 (5.2秒)...")
@@ -966,7 +973,9 @@ class CoinTask : ModelTask() {
                     if (BaseModel.fakeExternalJump.value && FakeJumpCoordinator.isDispatchableExternalScheme(action)) {
                         ActivityJumpHelper.simulateFakeJump(
                             resolvedAction = action,
-                            stayDurationMs = 5200L
+                            stayDurationMs = 5200L,
+                            board = "coin",
+                            taskTitle = title
                         ) { logCoin(it) }
                     } else {
                         logCoin("淘金币跳转任务[$title] 页面停留模拟中 (5.2秒)...")

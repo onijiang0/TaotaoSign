@@ -1,10 +1,11 @@
 package com.mangi.taotaosign.task
 
+import com.mangi.taotaosign.util.FakeJumpCoordinator
 import com.mangi.taotaosign.util.InteractiveTaskFilter
 import com.mangi.taotaosign.util.TradeTaskFilter
 import kotlinx.serialization.json.*
 
-/** Identifies only a captured, unfinished ordinary browse task. */
+/** Identifies captured, unfinished browse or fake-jump tasks for single-item debugging. */
 internal object SelectedActivityTask {
     data class Description(val id: String, val title: String, val fingerprint: String)
     private fun obj(raw: String): JsonObject? = try { Json.parseToJsonElement(raw) as? JsonObject } catch (_: Exception) { null }
@@ -73,12 +74,81 @@ internal object SelectedActivityTask {
         return raw.takeIf { describe(it) == selected }
     }
 
+    fun describeJump(raw: String): Description? {
+        val item = obj(raw) ?: return null
+        val params = item["taskParams"] as? JsonObject ?: return null
+        val assets = item["assets"] as? JsonObject ?: return null
+        val progress = item["progress"] as? JsonObject ?: return null
+        val times = (progress["times"] as? JsonPrimitive)?.intOrNull ?: return null
+        val max = (progress["maxTimes"] as? JsonPrimitive)?.intOrNull ?: return null
+        if (times < 0 || max <= 0 || times >= max || (progress["reachLimit"] as? JsonPrimitive)?.booleanOrNull == true ||
+            (item["complete"] as? JsonPrimitive)?.booleanOrNull == true ||
+            progress.value("status") in setOf("COMPLETE", "CURRENT_COMPLETE", "FINISHED", "AWARDING", "AWARDED", "RECEIVED") ||
+            item.value("status") in setOf("CAN_AWARD", "WAIT_AWARD", "COMPLETE", "FINISHED")) return null
+        val id = capturedId(raw) ?: return null
+        val title = assets.value("title").trim().takeIf { it.isNotBlank() } ?: return null
+        val paramType = params.value("taskType")
+        val itemType = item.value("taskType")
+        if (paramType.isNotBlank() && itemType.isNotBlank() && paramType != itemType) return null
+        val type = paramType.ifBlank { itemType }
+        val mode = item.value("assetsMode")
+        val action = assets.value("action")
+        val actionType = assets.value("actionType")
+        val desc = assets.value("desc")
+        val androidAppName = (assets["extra"] as? JsonObject)?.value("androidAppName").orEmpty()
+
+        if (type.contains("sign", true) || type.contains("process", true) ||
+            title.contains("签到") || title.contains("礼包") || title.contains("领奖") || mode.equals("LINKED", true)) {
+            return null
+        }
+        if (TradeTaskFilter.isTradeTask(type, actionType, action, title, desc, mode) ||
+            mode.equals("PURCHASE", true)) return null
+        if (type.contains("exchange", true) || actionType.contains("EXCHANGE", true) ||
+            title.contains("换能量") || title.contains("积分换")) return null
+        if (type.contains("share", true) || actionType.contains("SHARE", true) || action.contains("share", true) ||
+            title.contains("助力") || title.contains("拉人") || title.contains("邀请")) return null
+        if (type.contains("customize", true) || actionType.contains("NPC", true) || actionType.contains("GAME", true) ||
+            action.contains("game", true) || title.contains("游戏") || title.contains("玩一玩") ||
+            title.contains("修仙") || title.contains("打卡领手机")) return null
+        if (InteractiveTaskFilter.isInteractiveTask(type, actionType, action, title, desc, mode)) return null
+
+        val isExternalTitle = listOf("快手", "美团", "头条", "趣头条", "菜鸟", "百度", "闲鱼", "支付宝", "蚂蚁庄园")
+            .any { title.contains(it) }
+        val isJumpEligible = type in setOf("task_jump", "task_open", "system_task_open") ||
+            actionType.contains("SWITCH", true) ||
+            FakeJumpCoordinator.isDispatchableExternalScheme(action) ||
+            androidAppName.isNotBlank() ||
+            isExternalTitle
+        if (!isJumpEligible) return null
+
+        val identity = D11TaskIdentity.fingerprintJump(raw) ?: return null
+        val fingerprint = identity + ":" + item.value("id")
+        return Description(id, title, fingerprint)
+    }
+
+    fun selectJump(items: List<String>, selected: Description): String? {
+        val matches = items.filter { capturedId(it) == selected.id }
+        val raw = matches.singleOrNull() ?: return null
+        return raw.takeIf { describeJump(it) == selected }
+    }
+
     suspend fun execute(selected: Description, fetch: suspend () -> List<String>?, valid: () -> Boolean,
                         runSelected: suspend (String) -> Unit): Boolean {
         if (!valid()) return false
         val items = fetch() ?: return false
         if (!valid()) return false
         val raw = select(items, selected) ?: return false
+        if (!valid()) return false
+        runSelected(raw)
+        return true
+    }
+
+    suspend fun executeJump(selected: Description, fetch: suspend () -> List<String>?, valid: () -> Boolean,
+                            runSelected: suspend (String) -> Unit): Boolean {
+        if (!valid()) return false
+        val items = fetch() ?: return false
+        if (!valid()) return false
+        val raw = selectJump(items, selected) ?: return false
         if (!valid()) return false
         runSelected(raw)
         return true

@@ -21,6 +21,7 @@ import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -40,6 +41,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.mangi.taotaosign.ui.MainActivity
 import com.mangi.taotaosign.ui.compose.CommonAlertDialog
+import com.mangi.taotaosign.util.FakeJumpAuditStore
 import com.mangi.taotaosign.util.Files
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -88,6 +90,17 @@ fun LogsContent(
             }
         }
     }
+    val fakeJumpSummary by produceState("正在核对虚假跳转审计…", refreshKey) {
+        value = withContext(Dispatchers.IO) {
+            val file = File(Files.LOG_DIR, Files.getLogFile("fake_jump"))
+            val summary = FakeJumpAuditStore.summarize(file)
+            if (summary.total == 0) {
+                "尚无虚假跳转落盘记录 · 测试或运行跳转任务后写入"
+            } else {
+                "已落盘 ${summary.total} 条 · 拦截 ${summary.interceptedCount} · 未切出 ${summary.fgUnchangedCount}"
+            }
+        }
+    }
     var showClearDialog by remember { mutableStateOf(false) }
 
     LazyColumn(
@@ -122,6 +135,16 @@ fun LogsContent(
                     subtitle = manualCaptureSummary,
                     icon = Icons.Rounded.TouchApp,
                     onClick = { onEvent(MainActivity.MainUiEvent.OpenManualCaptureLog) }
+                )
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                )
+                LogGroupRow(
+                    title = "虚假跳转落盘日志",
+                    subtitle = fakeJumpSummary,
+                    icon = Icons.Rounded.SwapHoriz,
+                    onClick = { onEvent(MainActivity.MainUiEvent.OpenFakeJumpLog) }
                 )
             }
         }
