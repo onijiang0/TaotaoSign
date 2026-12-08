@@ -364,6 +364,7 @@ public class Config {
         FakeJumpConfigMigration.applyOnceIfNeeded(
                 Files.CONFIG_DIR,
                 () -> {
+                    com.mangi.taotaosign.model.BaseModel.Companion.getJumpExecutionMode().setObjectValue(0);
                     com.mangi.taotaosign.model.BaseModel.Companion.getFakeExternalJump().setObjectValue(Boolean.TRUE);
                     com.mangi.taotaosign.task.CoinTask.Companion.getBrowseTaskExternal().setObjectValue(Boolean.TRUE);
                     com.mangi.taotaosign.task.FarmTask.Companion.getFarmTaskExternal().setObjectValue(Boolean.TRUE);

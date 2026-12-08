@@ -1,0 +1,262 @@
+package com.mangi.taotaosign.util
+
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import java.net.URLDecoder
+import java.util.Locale
+
+enum class JumpExecutionMode(val code: Int, val label: String) {
+    SMART_FAKE(0, "智能虚假跳转（默认·前台不切出）"),
+    FAKE_ONLY_SKIP_CALLBACK(1, "仅伪装可完成项（跳过强回调App）"),
+    HYBRID_CALLBACK_REAL(2, "混合模式（强回调才拉起外部App）"),
+    ALL_REAL(3, "全部真实跳转");
+
+    companion object {
+        val labels: Array<String?> = entries.map { it.label }.toTypedArray()
+
+        fun fromCode(code: Int?): JumpExecutionMode = entries.firstOrNull { it.code == code } ?: SMART_FAKE
+    }
+}
+
+enum class JumpProtocol {
+    WANGZHUAN_VIDEO,
+    INSTANT_CLICK_JUMP,
+    XIANYU_LANDING_JUMP,
+    ECOSYSTEM_FAKEABLE_JUMP,
+    EXTERNAL_CALLBACK_SWITCH,
+    IMMERSIVE_BROWSE
+}
+
+/**
+ * 基于真实抓包对齐的跳转协议分类、策略决策与载荷构造器。
+ * 纯 Kotlin 实现，不依赖 Android/Xposed，供生产任务与 JVM 单测共同使用。
+ */
+object JumpTaskPolicy {
+
+    private val EXTERNAL_CALLBACK_SCHEMES = listOf(
+        "alipays://",
+        "ksnebula://",
+        "snssdk",
+        "imeituan://",
+        "qtt://",
+        "cainiao://",
+        "baiduboxapp://",
+        "com.greenpoint://",
+        "dianping://"
+    )
+
+    private val EXTERNAL_CALLBACK_TITLES = listOf(
+        "快手",
+        "美团",
+        "头条",
+        "趣头条",
+        "菜鸟",
+        "百度",
+        "支付宝",
+        "蚂蚁庄园",
+        "中国移动",
+        "大众点评"
+    )
+
+    fun classify(
+        taskType: String,
+        actionType: String,
+        action: String,
+        title: String,
+        androidAppName: String = ""
+    ): JumpProtocol {
+        val normAction = action.trim()
+        val normTitle = title.trim()
+        val normType = taskType.trim()
+        val normActionType = actionType.trim()
+
+        if (normAction.contains("bizCode=wangzhuan", ignoreCase = true) ||
+            (normAction.contains("gameId=", ignoreCase = true) &&
+                normAction.contains("sceneSource=taojinbi", ignoreCase = true))
+        ) {
+            return JumpProtocol.WANGZHUAN_VIDEO
+        }
+
+        if (normAction.contains("s.click.taobao.com", ignoreCase = true)) {
+            return JumpProtocol.INSTANT_CLICK_JUMP
+        }
+
+        if (normAction.startsWith("fleamarket://", ignoreCase = true) ||
+            normAction.contains("goofish.com", ignoreCase = true) ||
+            normTitle.contains("闲鱼")
+        ) {
+            return JumpProtocol.XIANYU_LANDING_JUMP
+        }
+
+        if (normAction.startsWith("taobaolite://", ignoreCase = true) ||
+            normAction.startsWith("sinaweibo://", ignoreCase = true)
+        ) {
+            return JumpProtocol.ECOSYSTEM_FAKEABLE_JUMP
+        }
+
+        val isExternalCallback = EXTERNAL_CALLBACK_SCHEMES.any { normAction.startsWith(it, ignoreCase = true) } ||
+            androidAppName.isNotBlank() ||
+            EXTERNAL_CALLBACK_TITLES.any { normTitle.contains(it) } ||
+            normActionType.equals("SYSTEM_SWITCH", ignoreCase = true)
+        if (isExternalCallback) {
+            return JumpProtocol.EXTERNAL_CALLBACK_SWITCH
+        }
+
+        val isEcosystemJump = normType in setOf("task_jump", "system_task_open", "task_open") ||
+            normAction.contains("prismChannel=poplayer", ignoreCase = true) ||
+            normTitle.contains("去逛逛") ||
+            normTitle.contains("打开") ||
+            normTitle.startsWith("去")
+        if (isEcosystemJump) {
+            return JumpProtocol.ECOSYSTEM_FAKEABLE_JUMP
+        }
+
+        return JumpProtocol.IMMERSIVE_BROWSE
+    }
+
+    fun shouldSkip(protocol: JumpProtocol, mode: JumpExecutionMode): Boolean {
+        return mode == JumpExecutionMode.FAKE_ONLY_SKIP_CALLBACK &&
+            protocol == JumpProtocol.EXTERNAL_CALLBACK_SWITCH
+    }
+
+    fun shouldUseFakeJump(protocol: JumpProtocol, mode: JumpExecutionMode): Boolean = when (mode) {
+        JumpExecutionMode.SMART_FAKE -> true
+        JumpExecutionMode.FAKE_ONLY_SKIP_CALLBACK -> true
+        JumpExecutionMode.HYBRID_CALLBACK_REAL ->
+            protocol != JumpProtocol.EXTERNAL_CALLBACK_SWITCH &&
+                protocol != JumpProtocol.XIANYU_LANDING_JUMP
+        JumpExecutionMode.ALL_REAL ->
+            protocol == JumpProtocol.WANGZHUAN_VIDEO ||
+                protocol == JumpProtocol.INSTANT_CLICK_JUMP
+    }
+
+    fun requiresStartTrigger(protocol: JumpProtocol): Boolean = protocol == JumpProtocol.IMMERSIVE_BROWSE
+
+    fun isDefaultFakeMode(modeCode: Int?): Boolean = JumpExecutionMode.fromCode(modeCode) != JumpExecutionMode.ALL_REAL
+
+    fun extractQueryParams(url: String): Map<String, String> {
+        val result = linkedMapOf<String, String>()
+        val trimmed = url.trim()
+        if (trimmed.isEmpty()) return result
+        val beforeHash = trimmed.substringBefore('#')
+        val afterHash = trimmed.substringAfter('#', "")
+        val queries = listOf(
+            beforeHash.substringAfter('?', ""),
+            afterHash.substringAfter('?', "")
+        )
+        for (query in queries) {
+            if (query.isEmpty()) continue
+            for (part in query.split('&')) {
+                if (part.isEmpty()) continue
+                val eq = part.indexOf('=')
+                val rawKey = if (eq >= 0) part.substring(0, eq) else part
+                val rawVal = if (eq >= 0) part.substring(eq + 1) else ""
+                val key = decodePart(rawKey)
+                val value = decodePart(rawVal)
+                if (key.isNotEmpty() && !result.containsKey(key)) {
+                    result[key] = value
+                }
+            }
+        }
+        return result
+    }
+
+    fun buildWangzhuanRequest(
+        ability: String,
+        actionUrl: String,
+        deliveryId: String,
+        implId: String,
+        fromToken: String,
+        sceneId: String,
+        activityId: String,
+        originQueryId: String
+    ): String {
+        val qp = extractQueryParams(actionUrl)
+        val gameId = qp["gameId"].orEmpty().ifBlank { "590" }
+        val userToken = qp["userToken"].orEmpty()
+        val sceneSource = qp["sceneSource"].orEmpty().ifBlank { "taojinbi2026" }
+        val sceneCode = qp["sceneCode"].orEmpty().ifBlank { "cif" }
+        val tabId = qp["tabid"].orEmpty().ifBlank { "video" }
+        val source = qp["source"].orEmpty().ifBlank { "outside" }
+        val preSpm = qp["preSpm"].orEmpty().ifBlank { "a2141.1.iconsv5.3" }
+        val prismChannel = qp["prismChannel"].orEmpty().ifBlank { "poplayer" }
+        val prismFrom = qp["prismFrom"].orEmpty().ifBlank { "page" }
+        val largeScreenStyle = qp["largescreenstyle"].orEmpty().ifBlank { "fullscreen" }
+        val spm = qp["spm"].orEmpty().ifBlank { "a217e.27753485.tasklist-pentaprism.$deliveryId" }
+        val extParamsJson = buildJsonObject {
+            put("sceneSource", sceneSource)
+        }.toString()
+
+        val undertakeExtra = buildJsonObject {
+            put("bizCode", "wangzhuan")
+            put("deliveryId", deliveryId)
+            put("extParams", extParamsJson)
+            if (fromToken.isNotEmpty()) put("fromToken", fromToken)
+            put("gameId", gameId)
+            put("hd_from_id", activityId)
+            if (implId.isNotEmpty()) put("implId", implId)
+            put("largescreenstyle", largeScreenStyle)
+            if (originQueryId.isNotEmpty()) put("originQueryId", originQueryId)
+            put("preSpm", preSpm)
+            put("prismChannel", prismChannel)
+            put("prismFrom", prismFrom)
+            put("prismTrace", deliveryId)
+            put("sceneCode", sceneCode)
+            put("sceneId", sceneId)
+            put("sceneSource", sceneSource)
+            put("source", source)
+            put("spm", spm)
+            put("tabid", tabId)
+            if (userToken.isNotEmpty()) put("userToken", userToken)
+        }
+
+        val modelArrayStr = buildJsonArray {
+            add(
+                buildJsonObject {
+                    put("ability", ability)
+                    put("subType", "default")
+                    put(
+                        "exParams",
+                        buildJsonObject {
+                            put("gameId", gameId)
+                            if (userToken.isNotEmpty()) put("userToken", userToken)
+                            put("undertakeExtraParams", undertakeExtra)
+                        }
+                    )
+                }
+            )
+        }.toString()
+
+        return buildJsonObject {
+            put("bizType", "wangzhuan")
+            put("exParams", "{}")
+            put("models", modelArrayStr)
+        }.toString()
+    }
+
+    fun buildXianyuActionRecord(actionUrl: String, channel: String = "taojinbi"): String {
+        val actUrl = if (actionUrl.startsWith("fleamarket://", ignoreCase = true)) {
+            actionUrl
+        } else {
+            "fleamarket://fish_coin_game?channel=${channel.lowercase(Locale.ROOT)}"
+        }
+        val extJson = buildJsonObject {
+            put("actUrl", actUrl)
+        }.toString()
+        return buildJsonObject {
+            put("channel", channel)
+            put("callSource", "default_activity")
+            put("callType", "1")
+            put("extJson", extJson)
+        }.toString()
+    }
+
+    private fun decodePart(raw: String): String {
+        return try {
+            URLDecoder.decode(raw, "UTF-8")
+        } catch (_: Throwable) {
+            raw
+        }
+    }
+}

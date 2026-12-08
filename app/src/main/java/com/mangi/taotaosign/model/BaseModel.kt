@@ -7,6 +7,7 @@ import com.mangi.taotaosign.model.modelFieldExt.IntegerModelField
 import com.mangi.taotaosign.model.modelFieldExt.IntegerModelField.MultiplyIntegerModelField
 import com.mangi.taotaosign.model.modelFieldExt.ListModelField.ListJoinCommaToStringModelField
 import com.mangi.taotaosign.model.modelFieldExt.StringModelField
+import com.mangi.taotaosign.util.JumpExecutionMode
 import com.mangi.taotaosign.util.ListUtil
 import com.mangi.taotaosign.util.Log
 import lombok.Getter
@@ -37,7 +38,7 @@ class BaseModel : Model() {
         modelFields.addField(autoTasksEnabled) // 自动任务总开关（只控制自动入口）
         modelFields.addField(autoRunOnHostStart) // 随宿主启动自动执行
         modelFields.addField(stayAwake) // 是否保持唤醒状态
-        modelFields.addField(fakeExternalJump) // 跳转任务使用虚假跳转
+        modelFields.addField(jumpExecutionMode) // 跳转任务执行策略
 
         // 2. 调度时间与轮次
         modelFields.addField(taskExecutionRounds) // 任务执行轮数
@@ -144,6 +145,15 @@ class BaseModel : Model() {
          */
         @Getter
         val stayAwake: BooleanModelField = BooleanModelField("stayAwake", "保持唤醒", true)
+
+        @Getter
+        val jumpExecutionMode: ChoiceModelField = ChoiceModelField(
+            "jump_execution_mode",
+            "跳转任务执行策略",
+            JumpExecutionMode.SMART_FAKE.code,
+            JumpExecutionMode.labels,
+            "智能虚假跳转：默认不切前台并伪装所有可完成链路；仅伪装可完成项：跳过需第三方App回调的任务减少拒收；混合模式：仅支付宝/快手等强回调任务拉起外部App后自动切回。"
+        )
 
         @Getter
         val fakeExternalJump: BooleanModelField = BooleanModelField(

@@ -18,6 +18,9 @@ import com.mangi.taotaosign.model.modelFieldExt.BooleanModelField
 
 import com.mangi.taotaosign.util.ActivityJumpHelper
 import com.mangi.taotaosign.util.FakeJumpCoordinator
+import com.mangi.taotaosign.util.JumpExecutionMode
+import com.mangi.taotaosign.util.JumpProtocol
+import com.mangi.taotaosign.util.JumpTaskPolicy
 import com.mangi.taotaosign.util.Log
 
 import com.mangi.taotaosign.util.InteractiveTaskFilter
@@ -1443,7 +1446,19 @@ class FarmTask : ModelTask() {
                     .ifEmpty { params.optJSONObject("extra")?.optString("landingUrl", "") ?: "" }
                     .ifEmpty { item.optJSONObject("assets")?.optJSONObject("extra")?.optString("landingUrl", "") ?: "" }
                 TaskTurnGate.withTurn("farm") {
-                    executeFarmJumpTask("5387", did, title, action, params, isThirdParty = true, landingUrl = landingUrl)
+                    executeFarmJumpTask(
+                        sceneId = "5387",
+                        did = did,
+                        title = title,
+                        action = action,
+                        params = params,
+                        isThirdParty = true,
+                        landingUrl = landingUrl,
+                        taskType = taskType,
+                        actionType = actionType,
+                        androidAppName = farmAndroidApp,
+                        allowSkipByMode = true
+                    )
                 }
                 continue
             }
@@ -1459,7 +1474,19 @@ class FarmTask : ModelTask() {
 
             if (isInternalJump) {
                 if (farmTaskJump.value) {
-                    TaskTurnGate.withTurn("farm") { executeFarmJumpTask("5387", did, title, action, params) }
+                    TaskTurnGate.withTurn("farm") {
+                        executeFarmJumpTask(
+                            sceneId = "5387",
+                            did = did,
+                            title = title,
+                            action = action,
+                            params = params,
+                            taskType = taskType,
+                            actionType = actionType,
+                            androidAppName = farmAndroidApp,
+                            allowSkipByMode = true
+                        )
+                    }
                 } else {
                     logFarm("农场任务[$title] 为端内跳转类，已由设置关闭 (跳过)")
                 }
@@ -1558,11 +1585,25 @@ class FarmTask : ModelTask() {
             .ifEmpty { params.optJSONObject("extra")?.optString("landingUrl", "") ?: "" }
             .ifEmpty { assets?.optJSONObject("extra")?.optString("landingUrl", "") ?: "" }
         val androidAppName = assets?.optJSONObject("extra")?.optString("androidAppName", "") ?: ""
+        val taskType = params.optString("taskType", "").ifBlank { task.optString("taskType", "") }
+        val actionType = assets?.optString("actionType", "").orEmpty()
         val isThirdParty = FakeJumpCoordinator.isDispatchableExternalScheme(action) ||
             action.contains("goofish.com", ignoreCase = true) ||
             androidAppName.isNotEmpty() ||
             listOf("快手", "美团", "头条", "趣头条", "菜鸟", "百度", "闲鱼", "支付宝", "蚂蚁庄园").any { title.contains(it) }
-        executeFarmJumpTask(scene, did, title, action, params, isThirdParty = isThirdParty, landingUrl = landingUrl)
+        executeFarmJumpTask(
+            sceneId = scene,
+            did = did,
+            title = title,
+            action = action,
+            params = params,
+            isThirdParty = isThirdParty,
+            landingUrl = landingUrl,
+            taskType = taskType,
+            actionType = actionType,
+            androidAppName = androidAppName,
+            allowSkipByMode = false
+        )
         failures.throwIfFailed()
     }
 
@@ -1975,7 +2016,11 @@ class FarmTask : ModelTask() {
         action: String,
         params: JSONObject,
         isThirdParty: Boolean = false,
-        landingUrl: String = ""
+        landingUrl: String = "",
+        taskType: String = "",
+        actionType: String = "",
+        androidAppName: String = "",
+        allowSkipByMode: Boolean = true
     ) {
         val rkey = "farm::reject::$sceneId::$did"
         if (Status.hasFlagToday(rkey)) return
@@ -2003,6 +2048,19 @@ class FarmTask : ModelTask() {
             .replace(":deliveryId:", did)
             .replace(":implId:", curImplId)
             .replace(":activityId:", activityId)
+
+        val jumpMode = JumpExecutionMode.fromCode(BaseModel.jumpExecutionMode.value)
+        val protocol = JumpTaskPolicy.classify(
+            taskType = taskType,
+            actionType = actionType,
+            action = resolvedAction,
+            title = title,
+            androidAppName = androidAppName
+        )
+        if (allowSkipByMode && JumpTaskPolicy.shouldSkip(protocol, jumpMode)) {
+            logFarm("ℹ️ 农场跳转任务[$title] 需第三方App端外回调，已按「${jumpMode.label}」策略跳过")
+            return
+        }
 
         val displayAction = if (resolvedAction.length > 70) resolvedAction.take(70) + "..." else resolvedAction
         logFarm("🚀 农场跳转任务[$title] (目标: $displayAction)")
@@ -2060,12 +2118,25 @@ class FarmTask : ModelTask() {
                 return
             }
 
-            // 3. 执行跳转与停留：第三方独立应用优先通过真实 Activity 拉起并自动返回淘宝
+            if (protocol == JumpProtocol.XIANYU_LANDING_JUMP) {
+                try {
+                    RequestManager.requestString(
+                        "mtop.taobao.idle.growth.external.action.record",
+                        JumpTaskPolicy.buildXianyuActionRecord(resolvedAction, "farm"),
+                        version = "1.0",
+                        needEcode = true
+                    )
+                } catch (_: Throwable) {}
+            }
+
+            // 3. 执行跳转与停留：按跳转执行策略选择虚假跳转（保持前台）或真实拉起
+            val useFakeJump = JumpTaskPolicy.shouldUseFakeJump(protocol, jumpMode)
             if (isThirdParty) {
                 val jumped = com.mangi.taotaosign.util.ActivityJumpHelper.jumpToExternalApp(
                     resolvedAction = resolvedAction,
                     landingUrl = resolvedLandingUrl,
                     stayDurationMs = 4500L,
+                    fakeJump = useFakeJump,
                     board = "farm",
                     taskTitle = title
                 ) { logFarm(it) }
@@ -2085,7 +2156,7 @@ class FarmTask : ModelTask() {
                     return
                 }
             } else {
-                if (BaseModel.fakeExternalJump.value && FakeJumpCoordinator.isDispatchableExternalScheme(resolvedAction)) {
+                if (useFakeJump && FakeJumpCoordinator.isDispatchableExternalScheme(resolvedAction)) {
                     ActivityJumpHelper.simulateFakeJump(
                         resolvedAction = resolvedAction,
                         landingUrl = resolvedLandingUrl,
@@ -2094,8 +2165,15 @@ class FarmTask : ModelTask() {
                         taskTitle = title
                     ) { logFarm(it) }
                 } else {
-                    logFarm("⏳ 农场跳转任务[$title] 页面停留模拟中 (5.2秒)...")
+                    logFarm("🎭 农场端内跳转任务[$title] 伪装停留 5.2秒（前台不切出）...")
                     delay(5200L)
+                    ActivityJumpHelper.recordProtocolAudit(
+                        board = "farm",
+                        taskTitle = title,
+                        target = FakeJumpCoordinator.describeTarget(resolvedAction, resolvedLandingUrl),
+                        stayMs = 5200L,
+                        outcome = "PASS"
+                    )
                 }
             }
 
@@ -2135,12 +2213,14 @@ class FarmTask : ModelTask() {
             } else if (errorCode.contains("idempotent") || trigResp.contains("IDEMPOTENT_SELECT_ERROR")) {
                 Status.setFlagToday("farm::done::$sceneId::$did")
                 logFarm("ℹ️ 农场跳转任务[$title] 今日已完成过(幂等确认)")
-            } else if (trigResp.contains("REQUEST_SOURCE_REJECT") || errorCode == "request_auth_failed" || errorCode == "client_request_forbidden") {
+            } else if (trigResp.contains("REQUEST_SOURCE_REJECT") || trigResp.contains("FROM_FILTER_NOT_HIT") || errorCode == "request_auth_failed" || errorCode == "client_request_forbidden") {
                 Status.setFlagToday(rkey)
-                AsacManager.reportCredentialFailure(
-                    ApplicationHook.appContext, "farm::jump::$sceneId::$did", "$title ($errorCode)"
-                )
-                logFarmFailure("⚠️ 农场跳转任务[$title] 受宿主安全策略限制 (已记录跳转目标，今日跳过)")
+                if (AsacManager.isCredentialFailure(trigResp)) {
+                    AsacManager.reportCredentialFailure(
+                        ApplicationHook.appContext, "farm::jump::$sceneId::$did", "$title ($errorCode)"
+                    )
+                }
+                logFarm("ℹ️ 农场跳转任务[$title] 需第三方端外回调或受来源限制，今日跳过")
             } else if (errorCode.contains("reach_upper_limit") || trigResp.contains("REACH_UPPER_LIMIT")) {
                 Status.setFlagToday("farm::done::$sceneId::$did")
                 logFarm("🎯 农场跳转任务[$title] 已达今日上限，按完成处理")

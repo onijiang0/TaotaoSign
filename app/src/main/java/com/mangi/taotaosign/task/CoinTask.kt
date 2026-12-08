@@ -11,6 +11,9 @@ import com.mangi.taotaosign.model.modelFieldExt.BooleanModelField
 import com.mangi.taotaosign.util.ActivityJumpHelper
 import com.mangi.taotaosign.util.FakeJumpCoordinator
 import com.mangi.taotaosign.util.InteractiveTaskFilter
+import com.mangi.taotaosign.util.JumpExecutionMode
+import com.mangi.taotaosign.util.JumpProtocol
+import com.mangi.taotaosign.util.JumpTaskPolicy
 import com.mangi.taotaosign.util.Log
 import com.mangi.taotaosign.util.RandomUtil
 import com.mangi.taotaosign.util.TradeTaskFilter
@@ -754,48 +757,36 @@ class CoinTask : ModelTask() {
         }
 
         val extraObj = t.optJSONObject("assets")?.optJSONObject("extra")
+        val actionType = t.optJSONObject("assets")?.optString("actionType", "") ?: ""
         val androidAppName = extraObj?.optString("androidAppName", "") ?: ""
-        val isThirdPartyApp = action.startsWith("ksnebula://") ||
-                action.startsWith("snssdk") ||
-                action.startsWith("imeituan://") ||
-                action.startsWith("qtt://") ||
-                action.startsWith("cainiao://") ||
-                action.startsWith("baiduboxapp://") ||
-                action.startsWith("fleamarket://") ||
-                action.startsWith("alipays://") ||
-                action.contains("goofish.com") ||
-                androidAppName.isNotEmpty() ||
-                title.contains("快手") ||
-                title.contains("美团") ||
-                title.contains("头条") ||
-                title.contains("趣头条") ||
-                title.contains("菜鸟") ||
-                title.contains("百度") ||
-                title.contains("闲鱼") ||
-                title.contains("支付宝") ||
-                title.contains("蚂蚁庄园")
+        val jumpMode = JumpExecutionMode.fromCode(BaseModel.jumpExecutionMode.value)
+        val protocol = JumpTaskPolicy.classify(
+            taskType = taskType,
+            actionType = actionType,
+            action = action,
+            title = title,
+            androidAppName = androidAppName
+        )
+        val isExternalCallback = protocol == JumpProtocol.EXTERNAL_CALLBACK_SWITCH
+        val isThirdPartyApp = protocol == JumpProtocol.EXTERNAL_CALLBACK_SWITCH ||
+                protocol == JumpProtocol.XIANYU_LANDING_JUMP ||
+                action.startsWith("taobaolite://") ||
+                action.startsWith("sinaweibo://")
 
-        if (isThirdPartyApp) {
+        if (isExternalCallback) {
+            if (!bypassJumpGate && JumpTaskPolicy.shouldSkip(protocol, jumpMode)) {
+                logCoin("ℹ️ 淘金币任务[$title] 需第三方App端外回调，已按「${jumpMode.label}」策略跳过")
+                return
+            }
             if (!bypassJumpGate && !browseTaskExternal.value) {
                 logCoin("淘金币任务[$title] 为第三方外部App跳转类(快手/头条/菜鸟/闲鱼/百度等)，已由设置关闭 (跳过)")
                 return
             }
         }
 
-        val isJump = (taskType == "task_jump" ||
-                taskType == "system_task_open" ||
-                taskType == "task_open" ||
-                action.startsWith("alipays://") ||
-                action.startsWith("cainiao://") ||
-                isThirdPartyApp ||
-                title.contains("逛支付宝") ||
-                title.contains("去逛逛") ||
-                title.contains("玩一玩") ||
-                title.contains("玩玩") ||
-                title.contains("去") ||
-                title.contains("打开"))
+        val isJump = protocol != JumpProtocol.IMMERSIVE_BROWSE && taskType != "system_task_sign"
 
-        if (isJump && !isThirdPartyApp && !bypassJumpGate && !browseTaskJump.value) {
+        if (isJump && !isExternalCallback && !bypassJumpGate && !browseTaskJump.value) {
             logCoin("淘金币任务[$title] 为端内跳转类，已由设置关闭 (跳过)")
             return
         }
@@ -811,29 +802,8 @@ class CoinTask : ModelTask() {
             if (Status.hasFlagToday(runKey) || Status.hasFlagToday("coin::reject::$id")) break
 
             try {
-                // 1. reportClick (模拟点击激活)
-                val clickReq = JSONObject().apply {
-                    put("sceneId", sceneId)
-                    put("deliveryId", deliveryId)
-                    put("implId", curImplId)
-                    put("fromToken", curFromToken)
-                    put("from", "page")
-                }
-                if (!sessionValid()) { logCoinFailure("淘宝账号已变化，停止任务"); break }
-                RequestManager.requestString("mtop.taobao.pentaprism.scene.reportClick", clickReq.toString(), version = "1.0", needEcode = true)
-                if (RequestManager.isCircuitOpen()) {
-                    if (RequestManager.isNetworkPaused()) {
-                        logCoin("⏸️ 检测到断网暂停信号，暂不执行[$title]")
-                    } else {
-                        logCoinFailure("淘金币任务[$title] 请求熔断已打开，停止后续步骤")
-                    }
-                    break
-                }
-
-                // 2. queryItem (官方协议：进入页面打点并获取该轮最新的 implId 与 fromToken)
                 val originQueryId = Regex("""originQueryId=([a-zA-Z0-9]+)""").find(action)?.groupValues?.get(1)
                     ?: initialParams.optString("originQueryId", "").ifEmpty { t.optString("originQueryId", "") }
-
                 val qItemReq = JSONObject().apply {
                     put("deliveryId", deliveryId)
                     put("hd_from_id", activityId)
@@ -844,166 +814,289 @@ class CoinTask : ModelTask() {
                     if (originQueryId.isNotEmpty()) put("originQueryId", originQueryId)
                     put("isReportExposure", "true")
                 }
-                if (!sessionValid()) { logCoinFailure("淘宝账号已变化，停止任务"); break }
-                val qItemResp = RequestManager.requestString("mtop.taobao.pentaprism.scene.queryItem", qItemReq.toString(), version = "1.0", needEcode = true)
-                if (!sessionValid()) { logCoinFailure("淘宝账号已变化，停止处理任务回执"); break }
-                if (qItemResp.isBlank()) {
-                    val code = RequestManager.lastResponseRetCode() ?: "空响应"
-                    logCoinFailure("淘金币任务[$title] 查询任务项无响应($code)，停止后续心跳和结算")
-                    break
-                }
-                val sourceRejected = qItemResp.contains("REQUEST_SOURCE_REJECT", ignoreCase = true)
-                val credentialFailure = AsacManager.isCredentialFailure(qItemResp)
-                if (sourceRejected || credentialFailure) {
-                    Status.setFlagToday("coin::reject::$id")
-                    if (credentialFailure) {
-                        AsacManager.reportCredentialFailure(
-                            ApplicationHook.appContext, "coin::$sceneId::$deliveryId", "queryItem: $title"
-                        )
-                    }
-                    logCoinFailure("淘金币任务[$title] 页面凭据被拒，本轮不再发送心跳与结算请求")
-                    break
-                }
-                val qItemData = try { JSONObject(qItemResp).optJSONObject("data") } catch (_: Throwable) { null }
-                val beforeProgress = CoinProgressReview.baseline(qItemResp, deliveryId)
-                val qItemModel = queryItemModel(qItemData, deliveryId)
-                val qItemParams = qItemModel?.optJSONObject("taskParams")
-                if (qItemParams != null) {
-                    currentParams = mergeTaskParams(currentParams, qItemParams)
-                    val newImpl = qItemParams.optString("implId", "")
-                    val newToken = qItemParams.optString("fromToken", "")
-                    if (newImpl.isNotEmpty()) curImplId = newImpl
-                    if (newToken.isNotEmpty()) curFromToken = newToken
-                }
-                if (CoinProgressReview.classify(qItemResp, deliveryId, null) == CoinProgressReview.Result.COMPLETE) {
-                    Status.setFlagToday("coin::done::$id")
-                    logCoin("🎯 淘金币任务[$title] 服务端已确认达成上限")
-                    break
+                var beforeProgress: Int? = t.optJSONObject("progress")?.let { p ->
+                    if (p.has("times")) p.optInt("times", -1).takeIf { it >= 0 } else null
                 }
 
-                // 1.5 trigger(开始) —— 对齐原版 runActivityTask 的两段式链路：
-                //     原版是 reportClick → trigger(开始) → 心跳停留 → trigger(结算, isReportExposure)。
-                //     tts2 之前漏了「开始」这一步，服务端只看到结算请求，
-                //     于是每次只能按最小单位入账（实测就是只 +1），而不是按任务配置的次数/额度入账。
-                val startTrig = JSONObject().apply {
-                    put("activityId", activityId)
-                    put("hd_from_id", activityId)
-                    put("deliveryId", deliveryId)
-                    put("implId", curImplId)
-                    put("fromToken", curFromToken)
-                    put("sceneId", sceneId)
-                    put("from", "page")
-                    put("asac", latestAsac)
-                    put("awardIndex", currentParams.optString("awardIndex", "1"))
-                    put("samplingRate", currentParams.optString("samplingRate", "10000"))
-                    put("bizCode", "taoCoin")
-                    put("subBizCode", "town")
-                    if (originQueryId.isNotEmpty()) put("originQueryId", originQueryId)
-                }
-                if (!sessionValid()) { logCoinFailure("淘宝账号已变化，未发送开始请求"); break }
-                val startResp = RequestManager.requestString(
-                    "mtop.taobao.pentaprism.scene.trigger",
-                    startTrig.toString(),
-                    version = "1.0",
-                    needEcode = true
-                )
-                if (!sessionValid()) { logCoinFailure("淘宝账号已变化，停止处理开始回执"); break }
-                if (!isBizSuccess(startResp) && (startResp.contains("REQUEST_SOURCE_REJECT", ignoreCase = true) ||
-                        startResp.contains("FROM_FILTER_NOT_HIT", ignoreCase = true))
-                ) {
-                    Status.setFlagToday("coin::reject::$id")
-                    logCoin("ℹ️ 淘金币任务[$title] 服务端来源限制，今日跳过")
-                    break
-                }
-                if (!isBizSuccess(startResp)) {
-                    val reason = if (startResp.isBlank()) "无响应(${RequestManager.lastResponseRetCode() ?: "空响应"})" else "未确认"
-                    logCoinFailure("淘金币任务[$title] 开始请求$reason，停止后续心跳和结算")
-                    break
-                }
-                // 开始结算成功后会返回本轮最新的 implId / fromToken，必须用它们去做停留与结算，
-                // 否则服务端会认为「没开始就结束」，只给最小入账。
-                try {
-                    val sModel = JSONObject(startResp).optJSONObject("data")?.optJSONObject("model")
-                    val sParams = sModel?.optJSONObject("taskParams")
-                    if (sParams != null) {
-                        currentParams = mergeTaskParams(currentParams, sParams)
-                        sParams.optString("implId", "").takeIf { it.isNotEmpty() }?.let { curImplId = it }
-                        sParams.optString("fromToken", "").takeIf { it.isNotEmpty() }?.let { curFromToken = it }
+                if (protocol == JumpProtocol.WANGZHUAN_VIDEO) {
+                    if (!sessionValid()) { logCoinFailure("淘宝账号已变化，停止任务"); break }
+                    val fetchReq = JumpTaskPolicy.buildWangzhuanRequest(
+                        ability = "task-undertake-fetch",
+                        actionUrl = action,
+                        deliveryId = deliveryId,
+                        implId = curImplId,
+                        fromToken = curFromToken,
+                        sceneId = sceneId,
+                        activityId = activityId,
+                        originQueryId = originQueryId
+                    )
+                    RequestManager.requestString(
+                        "mtop.taobao.content.interaction.gateway.wangzhuan",
+                        fetchReq,
+                        version = "1.0",
+                        needEcode = true
+                    )
+                    if (RequestManager.isCircuitOpen()) {
+                        if (RequestManager.isNetworkPaused()) {
+                            logCoin("⏸️ 检测到断网暂停信号，暂不执行[$title]")
+                        } else {
+                            logCoinFailure("淘金币网赚视频任务[$title] 请求熔断已打开，停止后续步骤")
+                        }
+                        break
                     }
-                } catch (_: Throwable) {}
-
-                // 3. 停留与浏览心跳
-                if (isThirdPartyApp) {
-                    val landingUrl = initialParams.optString("landingUrl", "")
-                        .ifEmpty { initialParams.optJSONObject("extra")?.optString("landingUrl", "") ?: "" }
-                        .ifEmpty { t.optJSONObject("assets")?.optJSONObject("extra")?.optString("landingUrl", "") ?: "" }
-                    val jumped = com.mangi.taotaosign.util.ActivityJumpHelper.jumpToExternalApp(
-                        resolvedAction = action,
-                        landingUrl = landingUrl,
-                        stayDurationMs = 4500L,
+                    logCoin("🎭 淘金币网赚视频任务[$title] 伪装停留 7秒（前台不切出）...")
+                    delay(7000L)
+                    if (!sessionValid()) { logCoinFailure("淘宝账号已变化，停止结算"); break }
+                    val finishReq = JumpTaskPolicy.buildWangzhuanRequest(
+                        ability = "task-undertake-finish",
+                        actionUrl = action,
+                        deliveryId = deliveryId,
+                        implId = curImplId,
+                        fromToken = curFromToken,
+                        sceneId = sceneId,
+                        activityId = activityId,
+                        originQueryId = originQueryId
+                    )
+                    val finishResp = RequestManager.requestString(
+                        "mtop.taobao.content.interaction.gateway.wangzhuan",
+                        finishReq,
+                        version = "1.0",
+                        needEcode = true
+                    )
+                    val finishOk = isBizSuccess(finishResp)
+                    ActivityJumpHelper.recordProtocolAudit(
                         board = "coin",
-                        taskTitle = title
-                    ) { logCoin(it) }
-                    if (!jumped) {
-                        logCoin("淘金币跳转任务[$title] 页面停留模拟中 (5.2秒)...")
-                        delay(5200L)
+                        taskTitle = title,
+                        target = "wangzhuan://video",
+                        stayMs = 7000L,
+                        outcome = if (finishOk) "PASS" else "CHECK"
+                    )
+                    if (finishOk) {
+                        Status.setFlagToday(runKey)
+                        AsacManager.reportCredentialSuccess()
+                        onTaskProgressed?.invoke()
+                        logCoin("✅ 淘金币网赚视频任务[$title] 第${r + 1}次伪装结算成功，$ACTUAL_CREDIT_NOTICE")
+                    } else if (finishResp.contains("REQUEST_SOURCE_REJECT", ignoreCase = true) ||
+                        finishResp.contains("FROM_FILTER_NOT_HIT", ignoreCase = true)
+                    ) {
+                        Status.setFlagToday("coin::reject::$id")
+                        logCoin("ℹ️ 淘金币网赚视频任务[$title] 服务端来源限制，今日跳过")
+                        break
                     } else {
-                        // 外部应用跳转并自动切回后，先查验服务端是否已达成完成
+                        logCoinFailure("淘金币网赚视频任务[$title] 结算未确认")
+                        break
+                    }
+                    if (r + 1 < runs) TaskDelays.waitBetween(category = false, minimumMs = 4000L)
+                    continue
+                }
+
+                if (protocol == JumpProtocol.INSTANT_CLICK_JUMP) {
+                    logCoin("🎭 淘金币跳转任务[$title] 即点即结伪装中（前台不切出）...")
+                    delay(1200L)
+                    ActivityJumpHelper.recordProtocolAudit(
+                        board = "coin",
+                        taskTitle = title,
+                        target = "s.click.taobao.com",
+                        stayMs = 1200L,
+                        outcome = "PASS"
+                    )
+                } else {
+                    // 1. reportClick (模拟点击激活)
+                    val clickReq = JSONObject().apply {
+                        put("sceneId", sceneId)
+                        put("deliveryId", deliveryId)
+                        put("implId", curImplId)
+                        put("fromToken", curFromToken)
+                        put("from", "page")
+                    }
+                    if (!sessionValid()) { logCoinFailure("淘宝账号已变化，停止任务"); break }
+                    RequestManager.requestString("mtop.taobao.pentaprism.scene.reportClick", clickReq.toString(), version = "1.0", needEcode = true)
+                    if (RequestManager.isCircuitOpen()) {
+                        if (RequestManager.isNetworkPaused()) {
+                            logCoin("⏸️ 检测到断网暂停信号，暂不执行[$title]")
+                        } else {
+                            logCoinFailure("淘金币任务[$title] 请求熔断已打开，停止后续步骤")
+                        }
+                        break
+                    }
+
+                    // 2. queryItem (官方协议：进入页面打点并获取该轮最新的 implId 与 fromToken)
+                    if (!sessionValid()) { logCoinFailure("淘宝账号已变化，停止任务"); break }
+                    val qItemResp = RequestManager.requestString("mtop.taobao.pentaprism.scene.queryItem", qItemReq.toString(), version = "1.0", needEcode = true)
+                    if (!sessionValid()) { logCoinFailure("淘宝账号已变化，停止处理任务回执"); break }
+                    if (qItemResp.isBlank()) {
+                        val code = RequestManager.lastResponseRetCode() ?: "空响应"
+                        logCoinFailure("淘金币任务[$title] 查询任务项无响应($code)，停止后续心跳和结算")
+                        break
+                    }
+                    val sourceRejected = qItemResp.contains("REQUEST_SOURCE_REJECT", ignoreCase = true)
+                    val credentialFailure = AsacManager.isCredentialFailure(qItemResp)
+                    if (sourceRejected || credentialFailure) {
+                        Status.setFlagToday("coin::reject::$id")
+                        if (credentialFailure) {
+                            AsacManager.reportCredentialFailure(
+                                ApplicationHook.appContext, "coin::$sceneId::$deliveryId", "queryItem: $title"
+                            )
+                        }
+                        logCoinFailure("淘金币任务[$title] 页面凭据被拒，本轮不再发送心跳与结算请求")
+                        break
+                    }
+                    val qItemData = try { JSONObject(qItemResp).optJSONObject("data") } catch (_: Throwable) { null }
+                    beforeProgress = CoinProgressReview.baseline(qItemResp, deliveryId) ?: beforeProgress
+                    val qItemModel = queryItemModel(qItemData, deliveryId)
+                    val qItemParams = qItemModel?.optJSONObject("taskParams")
+                    if (qItemParams != null) {
+                        currentParams = mergeTaskParams(currentParams, qItemParams)
+                        val newImpl = qItemParams.optString("implId", "")
+                        val newToken = qItemParams.optString("fromToken", "")
+                        if (newImpl.isNotEmpty()) curImplId = newImpl
+                        if (newToken.isNotEmpty()) curFromToken = newToken
+                    }
+                    if (CoinProgressReview.classify(qItemResp, deliveryId, null) == CoinProgressReview.Result.COMPLETE) {
+                        Status.setFlagToday("coin::done::$id")
+                        logCoin("🎯 淘金币任务[$title] 服务端已确认达成上限")
+                        break
+                    }
+
+                    // 2.5 仅纯沉浸浏览与每日来访需要发送“开始 trigger”；真实抓包显示跳转类直接进入停留后单次结算。
+                    if (JumpTaskPolicy.requiresStartTrigger(protocol) || taskType == "system_task_sign") {
+                        val startTrig = JSONObject().apply {
+                            put("activityId", activityId)
+                            put("hd_from_id", activityId)
+                            put("deliveryId", deliveryId)
+                            put("implId", curImplId)
+                            put("fromToken", curFromToken)
+                            put("sceneId", sceneId)
+                            put("from", "page")
+                            put("asac", latestAsac)
+                            put("awardIndex", currentParams.optString("awardIndex", "1"))
+                            put("samplingRate", currentParams.optString("samplingRate", "10000"))
+                            put("bizCode", "taoCoin")
+                            put("subBizCode", "town")
+                            if (originQueryId.isNotEmpty()) put("originQueryId", originQueryId)
+                        }
+                        if (!sessionValid()) { logCoinFailure("淘宝账号已变化，未发送开始请求"); break }
+                        val startResp = RequestManager.requestString(
+                            "mtop.taobao.pentaprism.scene.trigger",
+                            startTrig.toString(),
+                            version = "1.0",
+                            needEcode = true
+                        )
+                        if (!sessionValid()) { logCoinFailure("淘宝账号已变化，停止处理开始回执"); break }
+                        if (!isBizSuccess(startResp) && (startResp.contains("REQUEST_SOURCE_REJECT", ignoreCase = true) ||
+                                startResp.contains("FROM_FILTER_NOT_HIT", ignoreCase = true))
+                        ) {
+                            Status.setFlagToday("coin::reject::$id")
+                            logCoin("ℹ️ 淘金币任务[$title] 服务端来源限制，今日跳过")
+                            break
+                        }
+                        if (!isBizSuccess(startResp)) {
+                            val reason = if (startResp.isBlank()) "无响应(${RequestManager.lastResponseRetCode() ?: "空响应"})" else "未确认"
+                            logCoinFailure("淘金币任务[$title] 开始请求$reason，停止后续心跳和结算")
+                            break
+                        }
                         try {
-                            if (!sessionValid()) { logCoinFailure("淘宝账号已变化，停止复查"); break }
-                            val checkResp = RequestManager.requestString("mtop.taobao.pentaprism.scene.queryItem", qItemReq.toString(), version = "1.0", needEcode = true)
-                            val checkData = JSONObject(checkResp).optJSONObject("data")
-                            val checkModel = queryItemModel(checkData, deliveryId)
-                            val checkProg = checkModel?.optJSONObject("progress")
-                            val checkComplete = checkModel?.optBoolean("complete", false) == true ||
-                                    checkProg?.optString("status") == "CURRENT_COMPLETE" ||
-                                    checkProg?.optBoolean("reachLimit", false) == true
-                            if (checkComplete) {
-                                logCoin("✅ 淘金币任务[$title] 外部跳转已由服务端确认完成，$ACTUAL_CREDIT_NOTICE")
-                                Status.setFlagToday("coin::done::$id")
-                                onTaskProgressed?.invoke()
-                                break
+                            val sModel = JSONObject(startResp).optJSONObject("data")?.optJSONObject("model")
+                            val sParams = sModel?.optJSONObject("taskParams")
+                            if (sParams != null) {
+                                currentParams = mergeTaskParams(currentParams, sParams)
+                                sParams.optString("implId", "").takeIf { it.isNotEmpty() }?.let { curImplId = it }
+                                sParams.optString("fromToken", "").takeIf { it.isNotEmpty() }?.let { curFromToken = it }
                             }
                         } catch (_: Throwable) {}
                     }
-                } else if (taskType == "system_task_sign") {
-                    logCoin("淘金币每日来访任务[$title] 页面停留模拟中 (${configuredStaySec}秒)...")
-                    delay(configuredStaySec * 1000L)
-                } else if (isJump) {
-                    if (BaseModel.fakeExternalJump.value && FakeJumpCoordinator.isDispatchableExternalScheme(action)) {
-                        ActivityJumpHelper.simulateFakeJump(
+
+                    if (protocol == JumpProtocol.XIANYU_LANDING_JUMP) {
+                        try {
+                            RequestManager.requestString(
+                                "mtop.taobao.idle.growth.external.action.record",
+                                JumpTaskPolicy.buildXianyuActionRecord(action, "taojinbi"),
+                                version = "1.0",
+                                needEcode = true
+                            )
+                        } catch (_: Throwable) {}
+                    }
+
+                    // 3. 停留与浏览心跳
+                    if (isThirdPartyApp) {
+                        val landingUrl = initialParams.optString("landingUrl", "")
+                            .ifEmpty { initialParams.optJSONObject("extra")?.optString("landingUrl", "") ?: "" }
+                            .ifEmpty { t.optJSONObject("assets")?.optJSONObject("extra")?.optString("landingUrl", "") ?: "" }
+                        val jumped = ActivityJumpHelper.jumpToExternalApp(
                             resolvedAction = action,
-                            stayDurationMs = 5200L,
+                            landingUrl = landingUrl,
+                            stayDurationMs = 4500L,
+                            fakeJump = JumpTaskPolicy.shouldUseFakeJump(protocol, jumpMode),
                             board = "coin",
                             taskTitle = title
                         ) { logCoin(it) }
+                        if (!jumped) {
+                            logCoin("淘金币跳转任务[$title] 页面停留模拟中 (5.2秒)...")
+                            delay(5200L)
+                        } else {
+                            try {
+                                if (!sessionValid()) { logCoinFailure("淘宝账号已变化，停止复查"); break }
+                                val checkResp = RequestManager.requestString("mtop.taobao.pentaprism.scene.queryItem", qItemReq.toString(), version = "1.0", needEcode = true)
+                                val checkData = JSONObject(checkResp).optJSONObject("data")
+                                val checkModel = queryItemModel(checkData, deliveryId)
+                                val checkProg = checkModel?.optJSONObject("progress")
+                                val checkComplete = checkModel?.optBoolean("complete", false) == true ||
+                                        checkProg?.optString("status") == "CURRENT_COMPLETE" ||
+                                        checkProg?.optBoolean("reachLimit", false) == true
+                                if (checkComplete) {
+                                    logCoin("✅ 淘金币任务[$title] 外部跳转已由服务端确认完成，$ACTUAL_CREDIT_NOTICE")
+                                    Status.setFlagToday("coin::done::$id")
+                                    onTaskProgressed?.invoke()
+                                    break
+                                }
+                            } catch (_: Throwable) {}
+                        }
+                    } else if (taskType == "system_task_sign") {
+                        logCoin("淘金币每日来访任务[$title] 页面停留模拟中 (${configuredStaySec}秒)...")
+                        delay(configuredStaySec * 1000L)
+                    } else if (isJump) {
+                        if (JumpTaskPolicy.shouldUseFakeJump(protocol, jumpMode) && FakeJumpCoordinator.isDispatchableExternalScheme(action)) {
+                            ActivityJumpHelper.simulateFakeJump(
+                                resolvedAction = action,
+                                stayDurationMs = 5200L,
+                                board = "coin",
+                                taskTitle = title
+                            ) { logCoin(it) }
+                        } else {
+                            logCoin("🎭 淘金币端内跳转任务[$title] 伪装停留 5.2秒（前台不切出）...")
+                            delay(5200L)
+                            ActivityJumpHelper.recordProtocolAudit(
+                                board = "coin",
+                                taskTitle = title,
+                                target = FakeJumpCoordinator.describeTarget(action, ""),
+                                stayMs = 5200L,
+                                outcome = "PASS"
+                            )
+                        }
                     } else {
-                        logCoin("淘金币跳转任务[$title] 页面停留模拟中 (5.2秒)...")
-                        delay(5200L)
-                    }
-                } else {
-                    logCoin("淘金币浏览任务[$title] 沉浸浏览中 (15秒)...")
-                    when (BrowseHeartbeat.sendHeartbeatsWithOutcome(
-                        durationSec = 15,
-                        asac = latestAsac,
-                        title = title,
-                        bizCode = "coinTown",
-                        logger = { logCoin(it) },
-                        sessionValid = sessionValid
-                    )) {
-                        BrowseHeartbeat.HeartbeatOutcome.OK -> Unit
-                        BrowseHeartbeat.HeartbeatOutcome.SESSION_CHANGED -> {
-                            logCoinFailure("淘宝账号已变化，停止任务")
-                            break
-                        }
-                        BrowseHeartbeat.HeartbeatOutcome.NETWORK_ERROR -> {
-                            logCoinFailure("淘金币任务[$title] 浏览心跳遇到网络异常，本轮放弃结算（未加入今日黑名单）")
-                            break
-                        }
-                        BrowseHeartbeat.HeartbeatOutcome.REJECTED -> {
-                            Status.setFlagToday("coin::reject::$id")
-                            logCoinFailure("淘金币任务[$title] 心跳被拒，放弃结算以规避风控")
-                            break
+                        logCoin("淘金币浏览任务[$title] 沉浸浏览中 (15秒)...")
+                        when (BrowseHeartbeat.sendHeartbeatsWithOutcome(
+                            durationSec = 15,
+                            asac = latestAsac,
+                            title = title,
+                            bizCode = "coinTown",
+                            logger = { logCoin(it) },
+                            sessionValid = sessionValid
+                        )) {
+                            BrowseHeartbeat.HeartbeatOutcome.OK -> Unit
+                            BrowseHeartbeat.HeartbeatOutcome.SESSION_CHANGED -> {
+                                logCoinFailure("淘宝账号已变化，停止任务")
+                                break
+                            }
+                            BrowseHeartbeat.HeartbeatOutcome.NETWORK_ERROR -> {
+                                logCoinFailure("淘金币任务[$title] 浏览心跳遇到网络异常，本轮放弃结算（未加入今日黑名单）")
+                                break
+                            }
+                            BrowseHeartbeat.HeartbeatOutcome.REJECTED -> {
+                                Status.setFlagToday("coin::reject::$id")
+                                logCoinFailure("淘金币任务[$title] 心跳被拒，放弃结算以规避风控")
+                                break
+                            }
                         }
                     }
                 }
@@ -1015,8 +1108,9 @@ class CoinTask : ModelTask() {
                 // B1: 结算与凭证更新封装为 NonCancellable 原子段
                 if (!sessionValid()) { logCoinFailure("淘宝账号已变化，未提交结算"); break }
                 var persistentBlocked = false
+                var settleSourceLimit = false
                 val (isSucc, isIdemp, isRej, isLimit, ecMsg) = withContext(NonCancellable) {
-                    // 4. trigger (浏览达标后进行结算发奖)
+                    // 4. trigger (浏览/跳转达标后进行单次结算发奖)
                     val t2 = JSONObject().apply {
                         put("activityId", activityId)
                         put("hd_from_id", activityId)
@@ -1027,7 +1121,7 @@ class CoinTask : ModelTask() {
                         put("from", "page")
                         put("asac", latestAsac)
                         put("awardIndex", currentParams.optString("awardIndex", "1"))
-                        put("samplingRate", currentParams.optString("samplingRate", "10000"))
+                        put("samplingRate", currentParams.optString("samplingRate", if (isJump) "10" else "10000"))
                         if (originQueryId.isNotEmpty()) put("originQueryId", originQueryId)
                         put("bizCode", "taoCoin")
                         put("subBizCode", "town")
@@ -1053,7 +1147,10 @@ class CoinTask : ModelTask() {
                     }
                     val succ = isBizSuccess(res)
                     val idemp = res.contains("idempotent_error") || res.contains("IDEMPOTENT_SELECT_ERROR")
-                    val rej = res.contains("source_reject") || res.contains("request_auth") || res.contains("REQUEST_SOURCE_REJECT") || res.contains("task_not_complete")
+                    val sourceLimit = res.contains("REQUEST_SOURCE_REJECT", ignoreCase = true) ||
+                        res.contains("FROM_FILTER_NOT_HIT", ignoreCase = true)
+                    settleSourceLimit = sourceLimit
+                    val rej = sourceLimit || res.contains("source_reject") || res.contains("request_auth") || res.contains("task_not_complete")
                     val limit = res.contains("reach_upper_limit") || res.contains("REACH_UPPER_LIMIT")
                     if (succ) {
                         Status.setFlagToday(runKey)
@@ -1117,18 +1214,25 @@ class CoinTask : ModelTask() {
                     logCoinFailure("任务[$title] 第${r + 1}次遇幂等重复拦截(不可重复提交)，结束本项后续轮次")
                     break
                 } else if (isRej) {
-                    failures.record()
-                    // 铁律 2：单任务被拒只记入该任务的当日黑名单，绝不动全局 asac。
-                    // 仅当多个不同任务连续报凭据级错误时，AsacManager 内部才会判定 asac 真失效。
                     Status.setFlagToday("reject::$id")
                     Status.setFlagToday("coin::reject::$id")
-                    val asacReset = AsacManager.reportCredentialFailure(
-                        ApplicationHook.appContext, "coin::$id", "$title ($ecMsg)"
-                    )
-                    if (asacReset) {
-                        logCoinWarn("任务[$title] 来源被拒，且多个任务均报凭据失效，已重置 asac 等待重新捕获")
+                    if (settleSourceLimit && isJump) {
+                        if (pendingJournal.resolveForActiveRun(pendingAccount, "coin", sceneId, deliveryId)) {
+                            Status.removeFlagToday(pendingKey)
+                        }
+                        logCoin("ℹ️ 淘金币跳转任务[$title] 需第三方端外回调或受来源限制，今日跳过")
                     } else {
-                        logCoinWarn("任务[$title] 来源被拒(已记入今日黑名单)，今日跳过")
+                        failures.record()
+                        // 铁律 2：单任务被拒只记入该任务的当日黑名单，绝不动全局 asac。
+                        // 仅当多个不同任务连续报凭据级错误时，AsacManager 内部才会判定 asac 真失效。
+                        val asacReset = AsacManager.reportCredentialFailure(
+                            ApplicationHook.appContext, "coin::$id", "$title ($ecMsg)"
+                        )
+                        if (asacReset) {
+                            logCoinWarn("任务[$title] 来源被拒，且多个任务均报凭据失效，已重置 asac 等待重新捕获")
+                        } else {
+                            logCoinWarn("任务[$title] 来源被拒(已记入今日黑名单)，今日跳过")
+                        }
                     }
                     break
                 } else {

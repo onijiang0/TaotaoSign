@@ -11,6 +11,9 @@ import com.mangi.taotaosign.model.modelFieldExt.BooleanModelField
 import com.mangi.taotaosign.util.ActivityJumpHelper
 import com.mangi.taotaosign.util.FakeJumpCoordinator
 import com.mangi.taotaosign.util.InteractiveTaskFilter
+import com.mangi.taotaosign.util.JumpExecutionMode
+import com.mangi.taotaosign.util.JumpProtocol
+import com.mangi.taotaosign.util.JumpTaskPolicy
 import com.mangi.taotaosign.util.Log
 import com.mangi.taotaosign.util.Notify
 import com.mangi.taotaosign.util.maps.UserMap
@@ -417,6 +420,19 @@ class D11Task(private val singleTitle: String? = null, private val bound: D11Bou
                 TaskAdmissionPolicy.Verdict.ALLOW -> Unit
             }
 
+            val jumpMode = JumpExecutionMode.fromCode(BaseModel.jumpExecutionMode.value)
+            val protocol = JumpTaskPolicy.classify(
+                taskType = taskType,
+                actionType = actionType,
+                action = action,
+                title = title,
+                androidAppName = androidAppName
+            )
+            if (JumpTaskPolicy.shouldSkip(protocol, jumpMode)) {
+                logD11("ℹ️ 双11活动项[$title] 需第三方App端外回调，已按「${jumpMode.label}」策略跳过")
+                continue
+            }
+
             val isThirdPartyApp = d11Decision.reason == "外部App跳转类"
             val isInternalJump = d11Decision.reason == "端内跳转类"
             val isExternalJump = isThirdPartyApp || isInternalJump
@@ -522,57 +538,58 @@ class D11Task(private val singleTitle: String? = null, private val bound: D11Bou
                         break
                     }
 
-                    // 2.5 trigger(开始) —— 对齐淘宝原生两段式链路：
-                    //     reportClick → queryItem → trigger(开始) → 停留/心跳 → trigger(结算, isReportExposure)。
-                    //     缺「开始」这一步时，服务端只收到结算请求，只能按最小单位入账。
-                    val startTrigReq = JSONObject().apply {
-                        put("activityId", activityId)
-                        put("hd_from_id", activityId)
-                        put("deliveryId", did)
-                        put("implId", currentImplId)
-                        put("fromToken", currentFromToken)
-                        put("sceneId", sceneId)
-                        put("from", "page")
-                        if (asac.isNotEmpty()) put("asac", asac)
-                        put("awardIndex", currentParams.optString("awardIndex", "1"))
-                        put("samplingRate", currentParams.optString("samplingRate", "10000"))
-                        if (originQueryId.isNotEmpty()) put("originQueryId", originQueryId)
-                    }
-                    if (!boundSessionValid()) { logD11Error("单项任务账号状态变化，未发送开始请求"); return }
-                    val startTrigResp = RequestManager.requestString(
-                        "mtop.taobao.pentaprism.scene.trigger",
-                        startTrigReq.toString(),
-                        version = "1.0",
-                        needEcode = true
-                    )
-                    logD11("活动项[$title] 第 $round 轮开始请求响应状态：${D11Diagnostics.response(startTrigResp)}")
-                    if (D11Diagnostics.shouldStopOnMissingResponse(startTrigResp)) {
-                        failures.record()
-                        logD11Warn("场景[$sceneId] 开始请求无响应，停止本场景后续任务，未提交结算")
-                        return
-                    }
-                    if (startTrigResp.contains("REQUEST_SOURCE_REJECT", ignoreCase = true)) {
-                        Status.setFlagToday(rkey)
-                        logD11Warn("⚠️ 活动项[$title] 开始结算被拒(来源限制)，跳过后续轮次")
-                        break
-                    }
-                    if (D11Diagnostics.shouldStopOnStartError(startTrigResp)) {
-                        failures.record()
-                        logD11Warn("场景[$sceneId] 开始请求返回错误，停止本场景后续任务，未进入浏览或提交结算")
-                        return
-                    }
-                    // 开始结算会返回本轮最新 implId / fromToken，后续必须用它们
-                    try {
-                        val sModel = JSONObject(startTrigResp).optJSONObject("data")?.optJSONObject("model")
-                        val sParams = sModel?.optJSONObject("taskParams")
-                        if (sParams != null) {
-                            currentParams = mergeTaskParams(currentParams, sParams)
-                            sParams.optString("implId", "").takeIf { it.isNotEmpty() }?.let { currentImplId = it }
-                            sParams.optString("fromToken", "").takeIf { it.isNotEmpty() }?.let { currentFromToken = it }
+                    // 2.5 trigger(开始)：仅沉浸浏览需要开始请求；跳转类直接进入停留后单次结算
+                    if (JumpTaskPolicy.requiresStartTrigger(protocol)) {
+                        val startTrigReq = JSONObject().apply {
+                            put("activityId", activityId)
+                            put("hd_from_id", activityId)
+                            put("deliveryId", did)
+                            put("implId", currentImplId)
+                            put("fromToken", currentFromToken)
+                            put("sceneId", sceneId)
+                            put("from", "page")
+                            if (asac.isNotEmpty()) put("asac", asac)
+                            put("awardIndex", currentParams.optString("awardIndex", "1"))
+                            put("samplingRate", currentParams.optString("samplingRate", "10000"))
+                            if (originQueryId.isNotEmpty()) put("originQueryId", originQueryId)
                         }
-                    } catch (_: Throwable) {}
+                        if (!boundSessionValid()) { logD11Error("单项任务账号状态变化，未发送开始请求"); return }
+                        val startTrigResp = RequestManager.requestString(
+                            "mtop.taobao.pentaprism.scene.trigger",
+                            startTrigReq.toString(),
+                            version = "1.0",
+                            needEcode = true
+                        )
+                        logD11("活动项[$title] 第 $round 轮开始请求响应状态：${D11Diagnostics.response(startTrigResp)}")
+                        if (D11Diagnostics.shouldStopOnMissingResponse(startTrigResp)) {
+                            failures.record()
+                            logD11Warn("场景[$sceneId] 开始请求无响应，停止本场景后续任务，未提交结算")
+                            return
+                        }
+                        if (startTrigResp.contains("REQUEST_SOURCE_REJECT", ignoreCase = true)) {
+                            Status.setFlagToday(rkey)
+                            logD11Warn("⚠️ 活动项[$title] 开始结算被拒(来源限制)，跳过后续轮次")
+                            break
+                        }
+                        if (D11Diagnostics.shouldStopOnStartError(startTrigResp)) {
+                            failures.record()
+                            logD11Warn("场景[$sceneId] 开始请求返回错误，停止本场景后续任务，未进入浏览或提交结算")
+                            return
+                        }
+                        // 开始结算会返回本轮最新 implId / fromToken，后续必须用它们
+                        try {
+                            val sModel = JSONObject(startTrigResp).optJSONObject("data")?.optJSONObject("model")
+                            val sParams = sModel?.optJSONObject("taskParams")
+                            if (sParams != null) {
+                                currentParams = mergeTaskParams(currentParams, sParams)
+                                sParams.optString("implId", "").takeIf { it.isNotEmpty() }?.let { currentImplId = it }
+                                sParams.optString("fromToken", "").takeIf { it.isNotEmpty() }?.let { currentFromToken = it }
+                            }
+                        } catch (_: Throwable) {}
+                    }
 
-                    // 3. 停留与浏览：第三方独立应用通过真实 Activity 拉起自动返回；其他跳转模拟 5.2 秒；内部浏览等待 15 秒
+                    // 3. 停留与浏览：按跳转执行策略选择虚假跳转（保持前台）或真实拉起；内部浏览等待 15 秒
+                    val useFakeJump = JumpTaskPolicy.shouldUseFakeJump(protocol, jumpMode)
                     var externalCompleted = false
                     if (isThirdPartyApp) {
                         val landingUrl = params.optString("landingUrl", "")
@@ -582,6 +599,7 @@ class D11Task(private val singleTitle: String? = null, private val bound: D11Bou
                             resolvedAction = action,
                             landingUrl = landingUrl,
                             stayDurationMs = 4500L,
+                            fakeJump = useFakeJump,
                             board = "d11",
                             taskTitle = title
                         ) { logD11(it) }
@@ -609,7 +627,7 @@ class D11Task(private val singleTitle: String? = null, private val bound: D11Bou
                             } catch (_: Throwable) {}
                         }
                     } else if (isExternalJump) {
-                        if (BaseModel.fakeExternalJump.value && FakeJumpCoordinator.isDispatchableExternalScheme(action)) {
+                        if (useFakeJump && FakeJumpCoordinator.isDispatchableExternalScheme(action)) {
                             ActivityJumpHelper.simulateFakeJump(
                                 resolvedAction = action,
                                 stayDurationMs = 5200L,
@@ -617,8 +635,15 @@ class D11Task(private val singleTitle: String? = null, private val bound: D11Bou
                                 taskTitle = title
                             ) { logD11(it) }
                         } else {
-                            logD11("活动项[$title] 第 $round/$loopCount 轮 端内跳转模拟中(5.2秒)...")
+                            logD11("🎭 活动项[$title] 第 $round/$loopCount 轮 端内跳转伪装停留(5.2秒，前台不切出)...")
                             delay(5200L)
+                            ActivityJumpHelper.recordProtocolAudit(
+                                board = "d11",
+                                taskTitle = title,
+                                target = FakeJumpCoordinator.describeTarget(action, ""),
+                                stayMs = 5200L,
+                                outcome = "PASS"
+                            )
                         }
                     } else {
                         logD11("活动项[$title] 第 $round/$loopCount 轮 执行沉浸式浏览(15秒)...")

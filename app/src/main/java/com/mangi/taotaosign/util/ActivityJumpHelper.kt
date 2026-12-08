@@ -41,7 +41,7 @@ object ActivityJumpHelper {
         resolvedAction: String,
         landingUrl: String = "",
         stayDurationMs: Long = 4500L,
-        fakeJump: Boolean = BaseModel.fakeExternalJump.value,
+        fakeJump: Boolean = JumpTaskPolicy.isDefaultFakeMode(BaseModel.jumpExecutionMode.value),
         board: String = "unknown",
         taskTitle: String = "",
         source: String = "TASK",
@@ -150,6 +150,35 @@ object ActivityJumpHelper {
     }
 
     /**
+     * 记录纯协议级伪装任务（如网赚视频、s.click即点即结、端内HTTP跳转）到 fake_jump.log，便于统一核对。
+     */
+    fun recordProtocolAudit(
+        board: String,
+        taskTitle: String,
+        target: String,
+        stayMs: Long,
+        outcome: String = "PASS",
+        source: String = "TASK"
+    ) {
+        val fg = ApplicationHook.topActivity?.get()?.javaClass?.simpleName ?: "NONE"
+        val record = FakeJumpAuditRecord(
+            source = source,
+            mode = "FAKE_PROTOCOL",
+            board = board,
+            taskTitle = taskTitle,
+            target = target,
+            hookInstalled = FakeJumpCoordinator.isHookInstalled(),
+            intercepted = true,
+            pausedDuringJump = false,
+            fgBefore = fg,
+            fgAfter = fg,
+            stayMs = stayMs,
+            outcome = outcome
+        )
+        runCatching { FakeJumpAuditStore.append(record) }
+    }
+
+    /**
      * 虚假跳转专项自检：在宿主淘宝进程内执行一次完整的虚假跳转验证，检查拦截链路与前台保持情况，并落盘记录。
      */
     suspend fun runFakeJumpSelfTest(
@@ -164,7 +193,7 @@ object ActivityJumpHelper {
 
         val targetLabel = FakeJumpCoordinator.describeTarget(targetUri, "")
         val hookInstalled = FakeJumpCoordinator.isHookInstalled()
-        val fakeModeDefault = BaseModel.fakeExternalJump.value
+        val strategyMode = JumpExecutionMode.fromCode(BaseModel.jumpExecutionMode.value)
         val currentAct = ApplicationHook.topActivity?.get()
         val fgBefore = currentAct?.javaClass?.simpleName ?: "NONE"
         val startedElapsed = SystemClock.elapsedRealtime()
@@ -227,7 +256,7 @@ object ActivityJumpHelper {
             appendLine("目标 Scheme：$targetLabel")
             appendLine("Hook 状态：$hookText | 拦截结果：$interceptText")
             appendLine("前台页面：$fgBefore -> $fgAfter（$fgNote）")
-            appendLine("默认虚假跳转配置：${if (fakeModeDefault) "已开启" else "已关闭"}")
+            appendLine("跳转执行策略：${strategyMode.label}")
             append("落盘记录：fake_jump.log（已写入）")
         }
         Log.record("FakeJumpTest", "$header | target=$targetLabel | hook=$hookInstalled | intercepted=$intercepted | fg=$fgBefore->$fgAfter")
