@@ -4,9 +4,12 @@ import com.mangi.taotaosign.data.Status
 import com.mangi.taotaosign.hook.ApplicationHook
 import com.mangi.taotaosign.hook.AsacManager
 import com.mangi.taotaosign.hook.RequestManager
+import com.mangi.taotaosign.model.BaseModel
 import com.mangi.taotaosign.model.ModelFields
 import com.mangi.taotaosign.model.ModelGroup
 import com.mangi.taotaosign.model.modelFieldExt.BooleanModelField
+import com.mangi.taotaosign.util.ActivityJumpHelper
+import com.mangi.taotaosign.util.FakeJumpCoordinator
 import com.mangi.taotaosign.util.InteractiveTaskFilter
 import com.mangi.taotaosign.util.Log
 import com.mangi.taotaosign.util.Notify
@@ -49,7 +52,7 @@ class D11Task(private val singleTitle: String? = null, private val bound: D11Bou
         val d11Do = BooleanModelField("d11_do", "执行双11任务", false, "开启后会先查询，再执行活动任务；关闭后不会执行或领取奖励。")
         val d11TaskBrowse = BooleanModelField("d11_task_browse", "商品与店铺浏览类", true)
         val d11TaskJump = BooleanModelField("d11_task_jump", "端内跳转其他应用类(逛庄园/农场等)", true)
-        val d11TaskExternal = BooleanModelField("d11_task_external", "外部App跳转类(快手/头条等做不了默认关)", false)
+        val d11TaskExternal = BooleanModelField("d11_task_external", "外部App跳转类(快手/头条等)", false, "默认关闭；开启后默认走虚假跳转（前台不切出），可在调度设置切换真实跳转。")
         val d11Award = BooleanModelField("d11_award", "双11奖励自动领取", true)
         val d11TaskShare = BooleanModelField("d11_task_share", "分享助力类(做不了默认关)", false)
         val d11TaskGame = BooleanModelField("d11_task_game", "游戏互动类(做不了默认关)", false)
@@ -604,8 +607,15 @@ class D11Task(private val singleTitle: String? = null, private val bound: D11Bou
                             } catch (_: Throwable) {}
                         }
                     } else if (isExternalJump) {
-                        logD11("活动项[$title] 第 $round/$loopCount 轮 端内跳转模拟中(5.2秒)...")
-                        delay(5200L)
+                        if (BaseModel.fakeExternalJump.value && FakeJumpCoordinator.isDispatchableExternalScheme(action)) {
+                            ActivityJumpHelper.simulateFakeJump(
+                                resolvedAction = action,
+                                stayDurationMs = 5200L
+                            ) { logD11(it) }
+                        } else {
+                            logD11("活动项[$title] 第 $round/$loopCount 轮 端内跳转模拟中(5.2秒)...")
+                            delay(5200L)
+                        }
                     } else {
                         logD11("活动项[$title] 第 $round/$loopCount 轮 执行沉浸式浏览(15秒)...")
                         delay(15000L)

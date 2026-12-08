@@ -810,7 +810,7 @@ private fun sectionTitleFor(categoryName: String, code: String?): String {
     if (code == null) return categoryName
     if (code.startsWith("ai")) return "AI 答题配置"
     return when (code) {
-        "autoTasksEnabled", "autoRunOnHostStart", "stayAwake",
+        "autoTasksEnabled", "autoRunOnHostStart", "stayAwake", "fake_external_jump",
         "taskExecutionRounds", "randomTaskDelay", "randomTaskDelayPreset",
         "randomTaskDelayMin", "randomTaskDelayMax", "enableParallelScheduling",
         "modelSleepTime", "waitWhenException", "errNotify", "setMaxErrorCount" -> "调度与执行"

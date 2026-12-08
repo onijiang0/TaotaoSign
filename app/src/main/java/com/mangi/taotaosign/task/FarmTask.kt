@@ -9,12 +9,15 @@ import com.mangi.taotaosign.hook.AsacManager
 
 import com.mangi.taotaosign.hook.RequestManager
 
+import com.mangi.taotaosign.model.BaseModel
 import com.mangi.taotaosign.model.ModelFields
 
 import com.mangi.taotaosign.model.ModelGroup
 
 import com.mangi.taotaosign.model.modelFieldExt.BooleanModelField
 
+import com.mangi.taotaosign.util.ActivityJumpHelper
+import com.mangi.taotaosign.util.FakeJumpCoordinator
 import com.mangi.taotaosign.util.Log
 
 import com.mangi.taotaosign.util.InteractiveTaskFilter
@@ -77,7 +80,7 @@ class FarmTask : ModelTask() {
 
         val farmTaskJump = BooleanModelField("farm_task_jump", "端内跳转模拟类(特价版/闲鱼/拍照等)", true)
 
-        val farmTaskExternal = BooleanModelField("farm_task_external", "外部App跳转类(快手/头条/美团等做不了默认关)", false)
+        val farmTaskExternal = BooleanModelField("farm_task_external", "外部App跳转类(快手/头条/美团等)", false, "默认关闭；开启后默认走虚假跳转（前台不切出），可在调度设置切换真实跳转。")
 
         val farmTaskShare = BooleanModelField("farm_task_share", "分享助力类(做不了默认关)", false)
 
@@ -2054,8 +2057,16 @@ class FarmTask : ModelTask() {
                     return
                 }
             } else {
-                logFarm("⏳ 农场跳转任务[$title] 页面停留模拟中 (5.2秒)...")
-                delay(5200L)
+                if (BaseModel.fakeExternalJump.value && FakeJumpCoordinator.isDispatchableExternalScheme(resolvedAction)) {
+                    ActivityJumpHelper.simulateFakeJump(
+                        resolvedAction = resolvedAction,
+                        landingUrl = resolvedLandingUrl,
+                        stayDurationMs = 5200L
+                    ) { logFarm(it) }
+                } else {
+                    logFarm("⏳ 农场跳转任务[$title] 页面停留模拟中 (5.2秒)...")
+                    delay(5200L)
+                }
             }
 
             // 4. trigger (官方链路第四步：结算发奖，携带完整规范字段)

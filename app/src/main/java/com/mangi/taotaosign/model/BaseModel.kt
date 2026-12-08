@@ -37,6 +37,7 @@ class BaseModel : Model() {
         modelFields.addField(autoTasksEnabled) // 自动任务总开关（只控制自动入口）
         modelFields.addField(autoRunOnHostStart) // 随宿主启动自动执行
         modelFields.addField(stayAwake) // 是否保持唤醒状态
+        modelFields.addField(fakeExternalJump) // 跳转任务使用虚假跳转
 
         // 2. 调度时间与轮次
         modelFields.addField(taskExecutionRounds) // 任务执行轮数
@@ -143,6 +144,14 @@ class BaseModel : Model() {
          */
         @Getter
         val stayAwake: BooleanModelField = BooleanModelField("stayAwake", "保持唤醒", true)
+
+        @Getter
+        val fakeExternalJump: BooleanModelField = BooleanModelField(
+            "fake_external_jump",
+            "跳转任务使用虚假跳转",
+            true,
+            "开启后，外部App及部分跳转任务仅在进程内模拟跳转与停留，保持淘宝前台不变，避免切后台断网或打断使用；关闭后将真实拉起外部应用。"
+        )
 
         /**
          * 手动触发是否自动安排下次执行

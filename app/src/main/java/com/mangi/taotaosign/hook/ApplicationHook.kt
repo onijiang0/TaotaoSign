@@ -4,6 +4,8 @@ package com.mangi.taotaosign.hook
 
 import com.mangi.taotaosign.util.WakeLockManager
 
+import com.mangi.taotaosign.util.FakeJumpCoordinator
+
 import com.mangi.taotaosign.util.PermissionUtil
 
 import com.mangi.taotaosign.task.customTasks.CustomTask
@@ -334,6 +336,8 @@ class ApplicationHook {
         hookMtopSpy(classLoader!!)
 
         hookJumpSpy(classLoader!!)
+
+        hookFakeJumpInterceptor()
 
 
 
@@ -918,6 +922,9 @@ class ApplicationHook {
                     try {
                         if (!debugMode.value || param.hasThrowable()) return
                         val intent = param.args.firstOrNull() as? Intent ?: return
+                        if (try { intent.hasExtra(FakeJumpCoordinator.EXTRA_FAKE_JUMP_TOKEN) } catch (_: Throwable) { false }) {
+                            return
+                        }
                         CaptureSession.sync(true)
                         val url = intent.dataString?.let(CapturePrivacy::sanitize) ?: "[无数据地址]"
                         val line = "[SPY-JUMP] ${param.thisObject.javaClass.name} -> $url"
@@ -944,6 +951,58 @@ class ApplicationHook {
             })
         } catch (t: Throwable) {
             Log.error(TAG, "页面观察监听不可用: ${t.javaClass.simpleName}")
+        }
+    }
+
+    private fun hookFakeJumpInterceptor() {
+        val interceptor = object : XC_MethodHook() {
+            override fun beforeHookedMethod(param: MethodHookParam) {
+                try {
+                    val retType = (param.method as? java.lang.reflect.Method)?.returnType
+                    if (retType != null && retType.isPrimitive && retType != Void.TYPE) return
+                    val intent = param.args.firstOrNull { it is Intent } as? Intent ?: return
+                    val token = try {
+                        intent.getStringExtra(FakeJumpCoordinator.EXTRA_FAKE_JUMP_TOKEN)
+                    } catch (_: Throwable) {
+                        null
+                    }
+                    val uri = try {
+                        intent.dataString
+                    } catch (_: Throwable) {
+                        null
+                    }
+                    if (FakeJumpCoordinator.shouldIntercept(token, uri, Thread.currentThread().id)) {
+                        param.result = null
+                        return
+                    }
+                } catch (_: Throwable) {
+                    // Fail open: never interfere with normal Activity launches on unexpected errors.
+                }
+            }
+        }
+
+        val startActivityHooked = try {
+            XposedBridge.hookAllMethods(Activity::class.java, "startActivity", interceptor).isNotEmpty()
+        } catch (t: Throwable) {
+            Log.error(TAG, "虚假跳转拦截器挂载失败(startActivity): ${t.javaClass.simpleName}")
+            false
+        }
+
+        val startActivityForResultHooked = try {
+            XposedBridge.hookAllMethods(Activity::class.java, "startActivityForResult", interceptor).isNotEmpty()
+        } catch (t: Throwable) {
+            Log.error(TAG, "虚假跳转拦截器挂载失败(startActivityForResult): ${t.javaClass.simpleName}")
+            false
+        }
+
+        try {
+            XposedBridge.hookAllMethods(android.app.Instrumentation::class.java, "execStartActivity", interceptor)
+        } catch (t: Throwable) {
+            Log.debug(TAG, "虚假跳转拦截器(execStartActivity)不可用: ${t.javaClass.simpleName}")
+        }
+
+        if (startActivityHooked && startActivityForResultHooked) {
+            FakeJumpCoordinator.markHookInstalled()
         }
     }
 

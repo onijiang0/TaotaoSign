@@ -4,9 +4,12 @@ import com.mangi.taotaosign.data.Status
 import com.mangi.taotaosign.hook.ApplicationHook
 import com.mangi.taotaosign.hook.AsacManager
 import com.mangi.taotaosign.hook.RequestManager
+import com.mangi.taotaosign.model.BaseModel
 import com.mangi.taotaosign.model.ModelFields
 import com.mangi.taotaosign.model.ModelGroup
 import com.mangi.taotaosign.model.modelFieldExt.BooleanModelField
+import com.mangi.taotaosign.util.ActivityJumpHelper
+import com.mangi.taotaosign.util.FakeJumpCoordinator
 import com.mangi.taotaosign.util.InteractiveTaskFilter
 import com.mangi.taotaosign.util.Log
 import com.mangi.taotaosign.util.RandomUtil
@@ -54,7 +57,8 @@ class CoinTask : ModelTask() {
         val browseSystemBrowse = BooleanModelField("browse_system_task_browse", "逛店铺/逛频道类", true)
         val browseTaskBrowse = BooleanModelField("browse_task_browse", "商品浏览类", true)
         val browseTaskJump = BooleanModelField("browse_task_jump", "端内跳转类", true)
-        val browseTaskExternal = BooleanModelField("browse_task_external", "外部App跳转类(快手/头条等做不了默认关)", false)
+        val browseTaskExternal = BooleanModelField("browse_task_external", "外部App跳转类(快手/头条等)", false,
+            "默认关闭；开启后默认走虚假跳转（前台不切出），可在调度设置切换真实跳转。")
         val browseSystemShare = BooleanModelField("browse_system_task_share", "分享助力类(默认关)", false)
         val browseSystemCustomize = BooleanModelField("browse_system_task_customize", "游戏互动类(默认关)", false)
 
@@ -959,8 +963,15 @@ class CoinTask : ModelTask() {
                     logCoin("淘金币每日来访任务[$title] 页面停留模拟中 (${configuredStaySec}秒)...")
                     delay(configuredStaySec * 1000L)
                 } else if (isJump) {
-                    logCoin("淘金币跳转任务[$title] 页面停留模拟中 (5.2秒)...")
-                    delay(5200L)
+                    if (BaseModel.fakeExternalJump.value && FakeJumpCoordinator.isDispatchableExternalScheme(action)) {
+                        ActivityJumpHelper.simulateFakeJump(
+                            resolvedAction = action,
+                            stayDurationMs = 5200L
+                        ) { logCoin(it) }
+                    } else {
+                        logCoin("淘金币跳转任务[$title] 页面停留模拟中 (5.2秒)...")
+                        delay(5200L)
+                    }
                 } else {
                     logCoin("淘金币浏览任务[$title] 沉浸浏览中 (15秒)...")
                     when (BrowseHeartbeat.sendHeartbeatsWithOutcome(
