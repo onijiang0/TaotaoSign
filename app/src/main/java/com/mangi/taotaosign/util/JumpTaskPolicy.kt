@@ -103,11 +103,14 @@ object JumpTaskPolicy {
             return JumpProtocol.EXTERNAL_CALLBACK_SWITCH
         }
 
-        val isEcosystemJump = normType in setOf("task_jump", "system_task_open", "task_open") ||
-            normAction.contains("prismChannel=poplayer", ignoreCase = true) ||
-            normTitle.contains("去逛逛") ||
-            normTitle.contains("打开") ||
-            normTitle.startsWith("去")
+        val isExplicitBrowse = normType in setOf("task_browse", "system_task_browse")
+        val isEcosystemJump = !isExplicitBrowse && (
+            normType in setOf("task_jump", "system_task_open", "task_open") ||
+                normAction.contains("prismChannel=poplayer", ignoreCase = true) ||
+                normTitle.contains("去逛逛") ||
+                normTitle.contains("打开") ||
+                normTitle.startsWith("去")
+            )
         if (isEcosystemJump) {
             return JumpProtocol.ECOSYSTEM_FAKEABLE_JUMP
         }

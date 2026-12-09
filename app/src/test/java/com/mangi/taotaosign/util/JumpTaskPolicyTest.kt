@@ -88,6 +88,14 @@ class JumpTaskPolicyTest {
             JumpProtocol.IMMERSIVE_BROWSE,
             JumpTaskPolicy.classify("system_task_browse", "VISIT", "https://pages.tmall.com/wow/z/tmt/coin", "淘金币趣味课堂")
         )
+        assertEquals(
+            JumpProtocol.IMMERSIVE_BROWSE,
+            JumpTaskPolicy.classify("system_task_browse", "VISIT", "https://pages.tmall.com/test?prismChannel=poplayer", "逛88VIP会员甄选频道")
+        )
+        assertEquals(
+            JumpProtocol.IMMERSIVE_BROWSE,
+            JumpTaskPolicy.classify("system_task_browse", "VISIT", "https://pages.tmall.com/test?prismChannel=poplayer", "来淘宝闪购分百亿补贴")
+        )
     }
 
     @Test

@@ -791,6 +791,13 @@ class CoinTask : ModelTask() {
             return
         }
 
+        val maxTimes: Int? = t.optJSONObject("progress")?.let { p ->
+            if (p.has("maxTimes")) p.optInt("maxTimes", -1).takeIf { it > 0 } else null
+        }
+        var confirmedTimes: Int? = t.optJSONObject("progress")?.let { p ->
+            if (p.has("times")) p.optInt("times", -1).takeIf { it >= 0 } else null
+        }
+
         for (r in 0 until runs) {
             if (!sessionValid()) { logCoinFailure("淘宝账号已变化，停止后续轮次"); break }
             val runKey = "coin::browse::$id::$r"
@@ -814,9 +821,7 @@ class CoinTask : ModelTask() {
                     if (originQueryId.isNotEmpty()) put("originQueryId", originQueryId)
                     put("isReportExposure", "true")
                 }
-                var beforeProgress: Int? = t.optJSONObject("progress")?.let { p ->
-                    if (p.has("times")) p.optInt("times", -1).takeIf { it >= 0 } else null
-                }
+                var beforeProgress: Int? = confirmedTimes
 
                 if (protocol == JumpProtocol.WANGZHUAN_VIDEO) {
                     if (!sessionValid()) { logCoinFailure("淘宝账号已变化，停止任务"); break }
@@ -1109,6 +1114,7 @@ class CoinTask : ModelTask() {
                 if (!sessionValid()) { logCoinFailure("淘宝账号已变化，未提交结算"); break }
                 var persistentBlocked = false
                 var settleSourceLimit = false
+                var lastTriggerResp = ""
                 val (isSucc, isIdemp, isRej, isLimit, ecMsg) = withContext(NonCancellable) {
                     // 4. trigger (浏览/跳转达标后进行单次结算发奖)
                     val t2 = JSONObject().apply {
@@ -1141,6 +1147,7 @@ class CoinTask : ModelTask() {
                     }
                     Status.setFlagToday(pendingKey)
                     val res = RequestManager.requestString("mtop.taobao.pentaprism.scene.trigger", t2.toString(), version = "1.0", needEcode = true)
+                    lastTriggerResp = res
                     if (!sessionValid()) {
                         persistentBlocked = true
                         return@withContext CoinTriggerResult(false, false, false, false, "account_changed")
@@ -1165,14 +1172,31 @@ class CoinTask : ModelTask() {
                 }
                 if (isSucc) {
                     AsacManager.reportCredentialSuccess()
-                    val reviewReq = JSONObject().apply {
-                        put("sceneId", sceneId)
-                        put("from", "page")
+                    var review = CoinProgressReview.classify(lastTriggerResp, deliveryId, beforeProgress)
+                    if (review == CoinProgressReview.Result.UNCONFIRMED) {
+                        if (!sessionValid()) { logCoinFailure("淘宝账号已变化，保留待核实记录"); break }
+                        val itemReviewReq = JSONObject().apply {
+                            put("deliveryId", deliveryId)
+                            put("hd_from_id", activityId)
+                            put("implId", curImplId)
+                            put("fromToken", curFromToken)
+                            put("sceneId", sceneId)
+                            put("from", "page")
+                            if (originQueryId.isNotEmpty()) put("originQueryId", originQueryId)
+                        }
+                        val itemReviewResp = RequestManager.requestString("mtop.taobao.pentaprism.scene.queryItem", itemReviewReq.toString(), version = "1.0", needEcode = true)
+                        review = CoinProgressReview.classify(itemReviewResp, deliveryId, beforeProgress)
                     }
-                    if (!sessionValid()) { logCoinFailure("淘宝账号已变化，保留待核实记录"); break }
-                    val reviewResp = RequestManager.requestString("mtop.taobao.pentaprism.scene.query", reviewReq.toString(), version = "1.0", needEcode = true)
-                    if (!sessionValid()) { logCoinFailure("淘宝账号已变化，保留待核实记录"); break }
-                    val review = CoinProgressReview.classify(reviewResp, deliveryId, beforeProgress)
+                    if (review == CoinProgressReview.Result.UNCONFIRMED) {
+                        val reviewReq = JSONObject().apply {
+                            put("sceneId", sceneId)
+                            put("from", "page")
+                        }
+                        if (!sessionValid()) { logCoinFailure("淘宝账号已变化，保留待核实记录"); break }
+                        val reviewResp = RequestManager.requestString("mtop.taobao.pentaprism.scene.query", reviewReq.toString(), version = "1.0", needEcode = true)
+                        if (!sessionValid()) { logCoinFailure("淘宝账号已变化，保留待核实记录"); break }
+                        review = CoinProgressReview.classifyWithListRemoval(reviewResp, deliveryId, beforeProgress, maxTimes)
+                    }
                     val evidenceSaved = SettlementEvidenceStore.recordForActiveRun(
                         ApplicationHook.appContext?.filesDir, pendingAccount, "coin", sceneId, deliveryId, true,
                         review != CoinProgressReview.Result.UNCONFIRMED, System.currentTimeMillis()) {
@@ -1189,6 +1213,7 @@ class CoinTask : ModelTask() {
                             break
                         }
                         CoinProgressReview.Result.ADVANCED -> {
+                            confirmedTimes = (beforeProgress ?: 0) + 1
                             if (!pendingJournal.resolveForActiveRun(pendingAccount, "coin", sceneId, deliveryId)) {
                                 logCoinFailure("任务[$title] 已复查但待核实记录无法解除，停止后续轮次")
                                 break
