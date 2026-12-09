@@ -7,15 +7,15 @@ import java.net.URLDecoder
 import java.util.Locale
 
 enum class JumpExecutionMode(val code: Int, val label: String) {
-    SMART_FAKE(0, "全部虚假跳转（前台不切出）"),
+    SMART_FAKE(0, "全部虚假跳转（默认·前台不切出）"),
     FAKE_ONLY_SKIP_CALLBACK(1, "仅伪装可完成项（跳过强回调App）"),
-    HYBRID_CALLBACK_REAL(2, "混合模式（默认·强回调拉起外部App）"),
+    HYBRID_CALLBACK_REAL(2, "混合模式（强回调才拉起外部App）"),
     ALL_REAL(3, "全部真实跳转");
 
     companion object {
         val labels: Array<String?> = entries.map { it.label }.toTypedArray()
 
-        fun fromCode(code: Int?): JumpExecutionMode = entries.firstOrNull { it.code == code } ?: HYBRID_CALLBACK_REAL
+        fun fromCode(code: Int?): JumpExecutionMode = entries.firstOrNull { it.code == code } ?: SMART_FAKE
     }
 }
 

@@ -127,7 +127,7 @@ class JumpTaskPolicyTest {
         assertTrue(JumpTaskPolicy.shouldUseFakeJump(JumpProtocol.INSTANT_CLICK_JUMP, JumpExecutionMode.ALL_REAL))
         assertFalse(JumpTaskPolicy.isDefaultFakeMode(JumpExecutionMode.ALL_REAL.code))
         assertTrue(JumpTaskPolicy.isDefaultFakeMode(JumpExecutionMode.SMART_FAKE.code))
-        assertEquals(JumpExecutionMode.HYBRID_CALLBACK_REAL, JumpExecutionMode.fromCode(null))
+        assertEquals(JumpExecutionMode.SMART_FAKE, JumpExecutionMode.fromCode(null))
     }
 
     @Test

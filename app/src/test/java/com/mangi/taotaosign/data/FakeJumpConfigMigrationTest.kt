@@ -132,6 +132,70 @@ class FakeJumpConfigMigrationTest {
         assertTrue(File(explicitDir3, FakeJumpConfigMigration.MARKER_HYBRID_V2).exists())
     }
 
+    @Test
+    fun smartFakeV3MigrationUpgradesHybridTwoAndRespectsExplicitModes() {
+        val upgradeDir = File(tempFolder.root, "upgrade_v3").apply { mkdirs() }
+        var mode = 2
+        var persistCount = 0
+
+        val migrated = FakeJumpConfigMigration.applySmartFakeDefaultIfNeeded(
+            configDir = upgradeDir,
+            currentModeCode = mode,
+            setSmartFakeDefault = { mode = 0 },
+            persistConfig = {
+                persistCount++
+                true
+            }
+        )
+        assertTrue(migrated)
+        org.junit.Assert.assertEquals(0, mode)
+        assertEqualsOne(persistCount)
+        assertTrue(File(upgradeDir, FakeJumpConfigMigration.MARKER_SMART_FAKE_V3).exists())
+
+        mode = 2
+        val second = FakeJumpConfigMigration.applySmartFakeDefaultIfNeeded(
+            configDir = upgradeDir,
+            currentModeCode = mode,
+            setSmartFakeDefault = { mode = 0 },
+            persistConfig = {
+                persistCount++
+                true
+            }
+        )
+        assertFalse(second)
+        org.junit.Assert.assertEquals(2, mode)
+        assertEqualsOne(persistCount)
+
+        val explicitDir1 = File(tempFolder.root, "explicit_v3_1").apply { mkdirs() }
+        var explicitMode1 = 1
+        var explicitPersist1 = 0
+        val skipped1 = FakeJumpConfigMigration.applySmartFakeDefaultIfNeeded(
+            configDir = explicitDir1,
+            currentModeCode = explicitMode1,
+            setSmartFakeDefault = { explicitMode1 = 0 },
+            persistConfig = {
+                explicitPersist1++
+                true
+            }
+        )
+        assertFalse(skipped1)
+        org.junit.Assert.assertEquals(1, explicitMode1)
+        org.junit.Assert.assertEquals(0, explicitPersist1)
+        assertTrue(File(explicitDir1, FakeJumpConfigMigration.MARKER_SMART_FAKE_V3).exists())
+
+        val explicitDir3 = File(tempFolder.root, "explicit_v3_3").apply { mkdirs() }
+        var explicitMode3 = 3
+        val skipped3 = FakeJumpConfigMigration.applySmartFakeDefaultIfNeeded(
+            configDir = explicitDir3,
+            currentModeCode = explicitMode3,
+            setSmartFakeDefault = { explicitMode3 = 0 },
+            persistConfig = { true }
+        )
+        assertFalse(skipped3)
+        org.junit.Assert.assertEquals(3, explicitMode3)
+        assertTrue(File(explicitDir3, FakeJumpConfigMigration.MARKER_SMART_FAKE_V3).exists())
+    }
+
     private fun assertEqualsOne(actual: Int) {
         org.junit.Assert.assertEquals(1, actual)
     }

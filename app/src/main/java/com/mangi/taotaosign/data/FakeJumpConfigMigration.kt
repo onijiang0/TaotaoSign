@@ -10,6 +10,7 @@ import java.io.File
 object FakeJumpConfigMigration {
     const val MARKER_NAME = ".fake_jump_defaults_v1"
     const val MARKER_HYBRID_V2 = ".jump_mode_hybrid_v2"
+    const val MARKER_SMART_FAKE_V3 = ".jump_mode_smart_fake_v3"
 
     @JvmStatic
     fun applyOnceIfNeeded(
@@ -57,6 +58,43 @@ object FakeJumpConfigMigration {
         }
 
         setHybridDefault()
+        val persisted = try {
+            persistConfig()
+        } catch (_: Throwable) {
+            false
+        }
+        if (persisted) {
+            try {
+                if (!configDir.exists()) configDir.mkdirs()
+                marker.writeText("migratedAt=${System.currentTimeMillis()}\n", Charsets.UTF_8)
+            } catch (_: Throwable) {
+                return false
+            }
+        }
+        return persisted
+    }
+
+    @JvmStatic
+    fun applySmartFakeDefaultIfNeeded(
+        configDir: File,
+        currentModeCode: Int?,
+        setSmartFakeDefault: () -> Unit,
+        persistConfig: () -> Boolean
+    ): Boolean {
+        val marker = File(configDir, MARKER_SMART_FAKE_V3)
+        if (marker.exists()) return false
+
+        val needsUpgrade = currentModeCode == null || currentModeCode == JumpExecutionMode.HYBRID_CALLBACK_REAL.code
+        if (!needsUpgrade) {
+            try {
+                if (!configDir.exists()) configDir.mkdirs()
+                marker.writeText("skippedAt=${System.currentTimeMillis()} mode=$currentModeCode\n", Charsets.UTF_8)
+            } catch (_: Throwable) {
+            }
+            return false
+        }
+
+        setSmartFakeDefault()
         val persisted = try {
             persistConfig()
         } catch (_: Throwable) {

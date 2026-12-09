@@ -364,7 +364,7 @@ public class Config {
         FakeJumpConfigMigration.applyOnceIfNeeded(
                 Files.CONFIG_DIR,
                 () -> {
-                    com.mangi.taotaosign.model.BaseModel.Companion.getJumpExecutionMode().setObjectValue(2);
+                    com.mangi.taotaosign.model.BaseModel.Companion.getJumpExecutionMode().setObjectValue(0);
                     com.mangi.taotaosign.model.BaseModel.Companion.getFakeExternalJump().setObjectValue(Boolean.TRUE);
                     com.mangi.taotaosign.task.CoinTask.Companion.getBrowseTaskExternal().setObjectValue(Boolean.TRUE);
                     com.mangi.taotaosign.task.FarmTask.Companion.getFarmTaskExternal().setObjectValue(Boolean.TRUE);
@@ -373,11 +373,11 @@ public class Config {
                 },
                 () -> Boolean.TRUE.equals(save(userId, true))
         );
-        FakeJumpConfigMigration.applyHybridDefaultIfNeeded(
+        FakeJumpConfigMigration.applySmartFakeDefaultIfNeeded(
                 Files.CONFIG_DIR,
                 com.mangi.taotaosign.model.BaseModel.Companion.getJumpExecutionMode().getValue(),
                 () -> {
-                    com.mangi.taotaosign.model.BaseModel.Companion.getJumpExecutionMode().setObjectValue(2);
+                    com.mangi.taotaosign.model.BaseModel.Companion.getJumpExecutionMode().setObjectValue(0);
                     com.mangi.taotaosign.model.BaseModel.Companion.getFakeExternalJump().setObjectValue(Boolean.TRUE);
                     com.mangi.taotaosign.task.CoinTask.Companion.getBrowseTaskExternal().setObjectValue(Boolean.TRUE);
                     com.mangi.taotaosign.task.FarmTask.Companion.getFarmTaskExternal().setObjectValue(Boolean.TRUE);
