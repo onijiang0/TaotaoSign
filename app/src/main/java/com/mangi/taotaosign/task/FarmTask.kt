@@ -17,6 +17,7 @@ import com.mangi.taotaosign.model.ModelGroup
 import com.mangi.taotaosign.model.modelFieldExt.BooleanModelField
 
 import com.mangi.taotaosign.util.ActivityJumpHelper
+import com.mangi.taotaosign.util.DurationFormatter
 import com.mangi.taotaosign.util.FakeJumpCoordinator
 import com.mangi.taotaosign.util.JumpExecutionMode
 import com.mangi.taotaosign.util.JumpProtocol
@@ -1107,6 +1108,8 @@ class FarmTask : ModelTask() {
         val todayExtCallbackTitles = mutableListOf<String>()
         val todayDoneTitles = mutableListOf<String>()
         val farmJumpMode = JumpExecutionMode.fromCode(BaseModel.jumpExecutionMode.value)
+        val quickReturn = BaseModel.externalCallbackQuickReturn.value
+        val deferredExternalJumps = mutableListOf<Pair<String, suspend () -> Unit>>()
 
         for (i in 0 until model.length()) {
 
@@ -1322,6 +1325,8 @@ class FarmTask : ModelTask() {
         val todayExtCallbackTitles = mutableListOf<String>()
         val todayDoneTitles = mutableListOf<String>()
         val farmJumpMode = JumpExecutionMode.fromCode(BaseModel.jumpExecutionMode.value)
+        val quickReturn = BaseModel.externalCallbackQuickReturn.value
+        val deferredExternalJumps = mutableListOf<Pair<String, suspend () -> Unit>>()
 
         for (i in 0 until model.length()) {
 
@@ -1377,17 +1382,19 @@ class FarmTask : ModelTask() {
             val extKey = "farm::ext_callback::5387::$did"
             val rkey = "farm::reject::5387::$did"
             val itemAndroidApp = assets.optJSONObject("extra")?.optString("androidAppName", "") ?: ""
+            val itemDesc = assets.optString("desc", "")
             val itemProto = JumpTaskPolicy.classify(taskType, actionType, action, title, itemAndroidApp)
             val isExtCb = itemProto == JumpProtocol.EXTERNAL_CALLBACK_SWITCH
+            val useFakeForItem = JumpTaskPolicy.shouldUseFakeJump(itemProto, farmJumpMode, quickReturn, title, itemDesc)
 
-            if (Status.hasFlagToday(extKey) && JumpTaskPolicy.shouldUseFakeJump(itemProto, farmJumpMode)) {
+            if (Status.hasFlagToday(extKey) && useFakeForItem) {
                 todayExtCallbackTitles.add(title)
                 continue
             }
 
             if (Status.hasFlagToday(rkey)) {
                 if (isExtCb) {
-                    if (JumpTaskPolicy.shouldUseFakeJump(itemProto, farmJumpMode)) {
+                    if (useFakeForItem) {
                         todayExtCallbackTitles.add(title)
                         continue
                     }
@@ -1469,7 +1476,7 @@ class FarmTask : ModelTask() {
                 val landingUrl = params.optString("landingUrl", "")
                     .ifEmpty { params.optJSONObject("extra")?.optString("landingUrl", "") ?: "" }
                     .ifEmpty { item.optJSONObject("assets")?.optJSONObject("extra")?.optString("landingUrl", "") ?: "" }
-                TaskTurnGate.withTurn("farm") {
+                val runner: suspend () -> Unit = {
                     executeFarmJumpTask(
                         sceneId = "5387",
                         did = did,
@@ -1481,8 +1488,14 @@ class FarmTask : ModelTask() {
                         taskType = taskType,
                         actionType = actionType,
                         androidAppName = farmAndroidApp,
-                        allowSkipByMode = true
+                        allowSkipByMode = true,
+                        desc = farmDesc
                     )
+                }
+                if (JumpTaskPolicy.shouldDeferToEndOfRound(itemProto, farmJumpMode, quickReturn, title, farmDesc)) {
+                    deferredExternalJumps.add(title to runner)
+                } else {
+                    TaskTurnGate.withTurn("farm") { runner() }
                 }
                 continue
             }
@@ -1498,7 +1511,7 @@ class FarmTask : ModelTask() {
 
             if (isInternalJump) {
                 if (farmTaskJump.value) {
-                    TaskTurnGate.withTurn("farm") {
+                    val runner: suspend () -> Unit = {
                         executeFarmJumpTask(
                             sceneId = "5387",
                             did = did,
@@ -1508,8 +1521,14 @@ class FarmTask : ModelTask() {
                             taskType = taskType,
                             actionType = actionType,
                             androidAppName = farmAndroidApp,
-                            allowSkipByMode = true
+                            allowSkipByMode = true,
+                            desc = farmDesc
                         )
+                    }
+                    if (JumpTaskPolicy.shouldDeferToEndOfRound(itemProto, farmJumpMode, quickReturn, title, farmDesc)) {
+                        deferredExternalJumps.add(title to runner)
+                    } else {
+                        TaskTurnGate.withTurn("farm") { runner() }
                     }
                 } else {
                     logFarm("农场任务[$title] 为端内跳转类，已由设置关闭 (跳过)")
@@ -1524,6 +1543,14 @@ class FarmTask : ModelTask() {
                 logFarm("农场任务[$title] 为浏览类，已由设置关闭 (跳过)")
             }
 
+        }
+
+        if (deferredExternalJumps.isNotEmpty() && !RequestManager.isCircuitOpen()) {
+            logFarm("⚡ 静默任务已完成，开始执行轮末 ${deferredExternalJumps.size} 项端外快闪跳转...")
+            for ((_, runner) in deferredExternalJumps) {
+                if (RequestManager.isCircuitOpen()) break
+                TaskTurnGate.withTurn("farm") { runner() }
+            }
         }
 
         if (todayExtCallbackTitles.isNotEmpty()) {
@@ -2008,7 +2035,8 @@ class FarmTask : ModelTask() {
         taskType: String = "",
         actionType: String = "",
         androidAppName: String = "",
-        allowSkipByMode: Boolean = true
+        allowSkipByMode: Boolean = true,
+        desc: String = ""
     ) {
         val rkey = "farm::reject::$sceneId::$did"
         if (Status.hasFlagToday(rkey)) return
@@ -2117,16 +2145,20 @@ class FarmTask : ModelTask() {
                 } catch (_: Throwable) {}
             }
 
-            // 3. 执行跳转与停留：按跳转执行策略选择虚假跳转（保持前台）或真实拉起
-            val useFakeJump = JumpTaskPolicy.shouldUseFakeJump(protocol, jumpMode)
+            // 3. 执行跳转与停留：按跳转执行策略与端外快闪开关选择虚假跳转或快闪秒切秒回
+            val quickReturn = BaseModel.externalCallbackQuickReturn.value
+            val useFakeJump = JumpTaskPolicy.shouldUseFakeJump(protocol, jumpMode, quickReturn, title, desc)
+            val isQuickFlash = !useFakeJump && JumpTaskPolicy.shouldUseQuickFlashRealJump(protocol, quickReturn, title, desc)
+            val stayMs = JumpTaskPolicy.stayDurationMs(protocol, useFakeJump, quickReturn, title, desc)
             if (isThirdParty) {
                 val jumped = com.mangi.taotaosign.util.ActivityJumpHelper.jumpToExternalApp(
                     resolvedAction = resolvedAction,
                     landingUrl = resolvedLandingUrl,
-                    stayDurationMs = 4500L,
+                    stayDurationMs = stayMs,
                     fakeJump = useFakeJump,
                     board = "farm",
-                    taskTitle = title
+                    taskTitle = title,
+                    quickFlash = isQuickFlash
                 ) { logFarm(it) }
 
                 if (!jumped) {
@@ -2135,8 +2167,8 @@ class FarmTask : ModelTask() {
                         logFarm("ℹ️ 农场跳转任务[$title] 未安装目标App且无可用落地页，今日跳过")
                         return
                     }
-                    logFarm("⏳ 农场跳转任务[$title] 页面停留模拟中 (5.2秒)...")
-                    delay(5200L)
+                    logFarm("⏳ 农场跳转任务[$title] 页面停留模拟中 (${DurationFormatter.format(stayMs)})...")
+                    delay(stayMs)
                 }
 
                 // 跳转并切回后，检查服务端是否已由外部回调达成完成
@@ -2152,24 +2184,38 @@ class FarmTask : ModelTask() {
                         logFarm("✅ 农场跳转任务[$title] 外部跳转已由服务端确认完成，$ACTUAL_CREDIT_NOTICE")
                         return
                     }
+                    if (jumped && !useFakeJump && checkItem == null) {
+                        val sceneReq = JSONObject().apply {
+                            put("sceneId", sceneId)
+                            put("from", "page")
+                            val curAsac = AsacManager.latestAsac
+                            if (curAsac.isNotEmpty()) put("asac", curAsac)
+                        }
+                        val sceneResp = RequestManager.requestString("mtop.taobao.pentaprism.scene.query", sceneReq.toString(), version = "1.0", needEcode = true)
+                        if (CoinProgressReview.classifyWithListRemoval(sceneResp, did, 0, 1) == CoinProgressReview.Result.COMPLETE) {
+                            Status.setFlagToday("farm::done::$sceneId::$did")
+                            logFarm("✅ 农场跳转任务[$title] 外部跳转已由服务端确认完成（已移出待办列表），$ACTUAL_CREDIT_NOTICE")
+                            return
+                        }
+                    }
                 }
             } else {
                 if (useFakeJump && FakeJumpCoordinator.isDispatchableExternalScheme(resolvedAction)) {
                     ActivityJumpHelper.simulateFakeJump(
                         resolvedAction = resolvedAction,
                         landingUrl = resolvedLandingUrl,
-                        stayDurationMs = 5200L,
+                        stayDurationMs = stayMs,
                         board = "farm",
                         taskTitle = title
                     ) { logFarm(it) }
                 } else {
-                    logFarm("🎭 农场端内跳转任务[$title] 伪装停留 5.2秒（前台不切出）...")
-                    delay(5200L)
+                    logFarm("🎭 农场端内跳转任务[$title] 伪装停留 ${DurationFormatter.format(stayMs)}（前台不切出）...")
+                    delay(stayMs)
                     ActivityJumpHelper.recordProtocolAudit(
                         board = "farm",
                         taskTitle = title,
                         target = FakeJumpCoordinator.describeTarget(resolvedAction, resolvedLandingUrl),
-                        stayMs = 5200L,
+                        stayMs = stayMs,
                         outcome = "PASS"
                     )
                 }

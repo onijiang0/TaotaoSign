@@ -119,20 +119,73 @@ object JumpTaskPolicy {
         return JumpProtocol.IMMERSIVE_BROWSE
     }
 
+    private val TIMED_BROWSE_PATTERN = Regex("""(?:浏览|停留|观看|逛)\s*\d+\s*秒|\d+\s*秒""")
+
+    fun isTimedBrowseJump(title: String, desc: String = ""): Boolean =
+        TIMED_BROWSE_PATTERN.containsMatchIn("$title $desc")
+
+    fun shouldUseQuickFlashRealJump(
+        protocol: JumpProtocol,
+        quickReturnEnabled: Boolean,
+        title: String = "",
+        desc: String = ""
+    ): Boolean = quickReturnEnabled &&
+        (protocol == JumpProtocol.EXTERNAL_CALLBACK_SWITCH || protocol == JumpProtocol.XIANYU_LANDING_JUMP) &&
+        !isTimedBrowseJump(title, desc)
+
     fun shouldSkip(protocol: JumpProtocol, mode: JumpExecutionMode): Boolean {
         return mode == JumpExecutionMode.FAKE_ONLY_SKIP_CALLBACK &&
             protocol == JumpProtocol.EXTERNAL_CALLBACK_SWITCH
     }
 
-    fun shouldUseFakeJump(protocol: JumpProtocol, mode: JumpExecutionMode): Boolean = when (mode) {
-        JumpExecutionMode.SMART_FAKE -> true
-        JumpExecutionMode.FAKE_ONLY_SKIP_CALLBACK -> true
-        JumpExecutionMode.HYBRID_CALLBACK_REAL ->
-            protocol != JumpProtocol.EXTERNAL_CALLBACK_SWITCH &&
-                protocol != JumpProtocol.XIANYU_LANDING_JUMP
-        JumpExecutionMode.ALL_REAL ->
-            protocol == JumpProtocol.WANGZHUAN_VIDEO ||
-                protocol == JumpProtocol.INSTANT_CLICK_JUMP
+    fun shouldUseFakeJump(
+        protocol: JumpProtocol,
+        mode: JumpExecutionMode,
+        quickReturnEnabled: Boolean = false,
+        title: String = "",
+        desc: String = ""
+    ): Boolean {
+        if (shouldUseQuickFlashRealJump(protocol, quickReturnEnabled, title, desc)) return false
+        return when (mode) {
+            JumpExecutionMode.SMART_FAKE -> true
+            JumpExecutionMode.FAKE_ONLY_SKIP_CALLBACK -> true
+            JumpExecutionMode.HYBRID_CALLBACK_REAL ->
+                protocol != JumpProtocol.EXTERNAL_CALLBACK_SWITCH &&
+                    protocol != JumpProtocol.XIANYU_LANDING_JUMP
+            JumpExecutionMode.ALL_REAL ->
+                protocol == JumpProtocol.WANGZHUAN_VIDEO ||
+                    protocol == JumpProtocol.INSTANT_CLICK_JUMP
+        }
+    }
+
+    fun shouldDeferToEndOfRound(
+        protocol: JumpProtocol,
+        mode: JumpExecutionMode,
+        quickReturnEnabled: Boolean = false,
+        title: String = "",
+        desc: String = ""
+    ): Boolean =
+        (protocol == JumpProtocol.EXTERNAL_CALLBACK_SWITCH || protocol == JumpProtocol.XIANYU_LANDING_JUMP) &&
+            !shouldUseFakeJump(protocol, mode, quickReturnEnabled, title, desc)
+
+    fun stayDurationMs(
+        protocol: JumpProtocol,
+        useFakeJump: Boolean,
+        quickReturnEnabled: Boolean = false,
+        title: String = "",
+        desc: String = ""
+    ): Long {
+        if (!useFakeJump) {
+            return if (shouldUseQuickFlashRealJump(protocol, quickReturnEnabled, title, desc)) 1200L else 4500L
+        }
+        return when (protocol) {
+            JumpProtocol.WANGZHUAN_VIDEO -> 7000L
+            JumpProtocol.INSTANT_CLICK_JUMP -> 1200L
+            JumpProtocol.ECOSYSTEM_FAKEABLE_JUMP -> if (isTimedBrowseJump(title, desc)) 5200L else 2000L
+            JumpProtocol.EXTERNAL_CALLBACK_SWITCH, JumpProtocol.XIANYU_LANDING_JUMP ->
+                if (isTimedBrowseJump(title, desc)) 4500L else 2000L
+            JumpProtocol.IMMERSIVE_BROWSE -> 15000L
+        }
     }
 
     fun requiresStartTrigger(protocol: JumpProtocol): Boolean = false

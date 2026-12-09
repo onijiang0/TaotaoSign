@@ -131,6 +131,37 @@ class JumpTaskPolicyTest {
     }
 
     @Test
+    fun quickFlashSwitchOnlyTargetsUntimedExternalCallbacks() {
+        assertTrue(JumpTaskPolicy.isTimedBrowseJump("浏览15秒得金币"))
+        assertTrue(JumpTaskPolicy.isTimedBrowseJump("逛精选页面", "停留10秒即可领奖"))
+        assertFalse(JumpTaskPolicy.isTimedBrowseJump("逛支付宝会员频道"))
+        assertFalse(JumpTaskPolicy.isTimedBrowseJump("去蚂蚁庄园逛逛哟"))
+        assertFalse(JumpTaskPolicy.isTimedBrowseJump("好物沉浸看"))
+
+        // 方案2开启(quickReturnEnabled = true) + 默认SMART_FAKE(0):
+        // 无倒计时端外强回调走 1.2s 快闪真跳并延迟到本轮最后
+        assertTrue(JumpTaskPolicy.shouldUseQuickFlashRealJump(JumpProtocol.EXTERNAL_CALLBACK_SWITCH, true, "逛支付宝会员频道"))
+        assertFalse(JumpTaskPolicy.shouldUseFakeJump(JumpProtocol.EXTERNAL_CALLBACK_SWITCH, JumpExecutionMode.SMART_FAKE, true, "逛支付宝会员频道"))
+        assertEquals(1200L, JumpTaskPolicy.stayDurationMs(JumpProtocol.EXTERNAL_CALLBACK_SWITCH, false, true, "逛支付宝会员频道"))
+        assertTrue(JumpTaskPolicy.shouldDeferToEndOfRound(JumpProtocol.EXTERNAL_CALLBACK_SWITCH, JumpExecutionMode.SMART_FAKE, true, "逛支付宝会员频道"))
+
+        // 端内/阿里生态可伪装跳转不受开关影响，继续静默假跳且提速到 2.0s，不延后
+        assertTrue(JumpTaskPolicy.shouldUseFakeJump(JumpProtocol.ECOSYSTEM_FAKEABLE_JUMP, JumpExecutionMode.SMART_FAKE, true, "去淘宝特价版逛一逛"))
+        assertEquals(2000L, JumpTaskPolicy.stayDurationMs(JumpProtocol.ECOSYSTEM_FAKEABLE_JUMP, true, true, "去淘宝特价版逛一逛"))
+        assertEquals(2000L, JumpTaskPolicy.stayDurationMs(JumpProtocol.ECOSYSTEM_FAKEABLE_JUMP, true, true, "好物沉浸看"))
+        assertFalse(JumpTaskPolicy.shouldDeferToEndOfRound(JumpProtocol.ECOSYSTEM_FAKEABLE_JUMP, JumpExecutionMode.SMART_FAKE, true, "去淘宝特价版逛一逛"))
+
+        // 带浏览N秒的端外任务不走快闪真跳（保持虚假跳转）
+        assertFalse(JumpTaskPolicy.shouldUseQuickFlashRealJump(JumpProtocol.EXTERNAL_CALLBACK_SWITCH, true, "去支付宝浏览15秒"))
+        assertTrue(JumpTaskPolicy.shouldUseFakeJump(JumpProtocol.EXTERNAL_CALLBACK_SWITCH, JumpExecutionMode.SMART_FAKE, true, "去支付宝浏览15秒"))
+
+        // 方案1默认关闭(quickReturnEnabled = false) + SMART_FAKE(0): 全部走 2.0s 静默假跳且不延后
+        assertTrue(JumpTaskPolicy.shouldUseFakeJump(JumpProtocol.EXTERNAL_CALLBACK_SWITCH, JumpExecutionMode.SMART_FAKE, false, "逛支付宝会员频道"))
+        assertEquals(2000L, JumpTaskPolicy.stayDurationMs(JumpProtocol.EXTERNAL_CALLBACK_SWITCH, true, false, "逛支付宝会员频道"))
+        assertFalse(JumpTaskPolicy.shouldDeferToEndOfRound(JumpProtocol.EXTERNAL_CALLBACK_SWITCH, JumpExecutionMode.SMART_FAKE, false, "逛支付宝会员频道"))
+    }
+
+    @Test
     fun requiresStartTriggerDisabledForAllProtocols() {
         JumpProtocol.entries.forEach { proto ->
             assertFalse(JumpTaskPolicy.requiresStartTrigger(proto))

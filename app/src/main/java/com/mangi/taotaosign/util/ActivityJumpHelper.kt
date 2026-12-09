@@ -45,6 +45,7 @@ object ActivityJumpHelper {
         board: String = "unknown",
         taskTitle: String = "",
         source: String = "TASK",
+        quickFlash: Boolean = false,
         logger: (String) -> Unit = {}
     ): Boolean {
         if (fakeJump) {
@@ -65,6 +66,7 @@ object ActivityJumpHelper {
             board = board,
             taskTitle = taskTitle,
             source = source,
+            quickFlash = quickFlash,
             logger = logger
         )
     }
@@ -270,10 +272,12 @@ object ActivityJumpHelper {
         board: String = "unknown",
         taskTitle: String = "",
         source: String = "TASK",
+        quickFlash: Boolean = false,
         logger: (String) -> Unit = {}
     ): Boolean {
         val targetLabel = FakeJumpCoordinator.describeTarget(resolvedAction, landingUrl)
         val currentAct = ApplicationHook.topActivity?.get()
+        val taobaoTaskId = currentAct?.taskId ?: -1
         val fgBefore = currentAct?.javaClass?.simpleName ?: "NONE"
         val startedElapsed = SystemClock.elapsedRealtime()
         val context: Context = currentAct ?: ApplicationHook.appContext ?: run {
@@ -314,7 +318,7 @@ object ActivityJumpHelper {
             logger("⚠️ 未找到可处理该跳转的应用，且无可用落地页 (已跳过)")
             val record = FakeJumpAuditRecord(
                 source = source,
-                mode = "REAL_JUMP",
+                mode = if (quickFlash) "QUICK_FLASH_REAL" else "REAL_JUMP",
                 board = board,
                 taskTitle = taskTitle.ifBlank { targetLabel },
                 target = targetLabel,
@@ -332,34 +336,70 @@ object ActivityJumpHelper {
 
         return try {
             val appType = if (isSchemeIntent) "客户端App" else "落地页"
-            logger("📱 正在通过 Activity 拉起外部$appType...")
+            if (quickFlash) {
+                targetIntent.addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
+                logger("⚡ 端外快闪跳转启动外部$appType（预计 ${DurationFormatter.format(stayDurationMs)} 秒回）...")
+            } else {
+                logger("📱 正在通过 Activity 拉起外部$appType...")
+            }
             withContext(Dispatchers.Main) {
                 AutomatedTrafficGuard.runAutomated("real_jump") {
-                    context.startActivity(targetIntent)
+                    val optsBundle = if (quickFlash) {
+                        android.app.ActivityOptions.makeCustomAnimation(context, 0, 0).toBundle()
+                    } else {
+                        null
+                    }
+                    if (optsBundle != null) {
+                        context.startActivity(targetIntent, optsBundle)
+                    } else {
+                        context.startActivity(targetIntent)
+                    }
                 }
             }
 
             // 外部应用前台停留模拟
             delay(stayDurationMs)
 
-            // 自动将淘宝重新拉回前台
+            // 自动将淘宝重新拉回前台，并等待淘宝回到前台后再继续发包复查
+            val bringBackRequestedAt = SystemClock.elapsedRealtime()
+            logger(if (quickFlash) "⚡ 端外快闪落地完成，正在立即拉回淘宝前台..." else "🔙 外部停留完成，自动将淘宝切回前台恢复自动化...")
             val bringBackIntent = pm.getLaunchIntentForPackage("com.taobao.taobao")?.apply {
-                addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)
+                if (quickFlash) addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
             }
-            if (bringBackIntent != null) {
-                logger("🔙 外部停留完成，自动将淘宝切回前台恢复自动化...")
-                withContext(Dispatchers.Main) {
-                    AutomatedTrafficGuard.runAutomated("real_jump") {
-                        context.startActivity(bringBackIntent)
+            withContext(Dispatchers.Main) {
+                AutomatedTrafficGuard.runAutomated("real_jump") {
+                    if (taobaoTaskId > 0) {
+                        runCatching {
+                            (context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager)
+                                ?.moveTaskToFront(taobaoTaskId, 0)
+                        }
+                    }
+                    if (bringBackIntent != null) {
+                        val optsBundle = if (quickFlash) {
+                            android.app.ActivityOptions.makeCustomAnimation(context, 0, 0).toBundle()
+                        } else {
+                            null
+                        }
+                        if (optsBundle != null) {
+                            context.startActivity(bringBackIntent, optsBundle)
+                        } else {
+                            context.startActivity(bringBackIntent)
+                        }
                     }
                 }
             }
-            delay(1500L) // 等待页面生命周期恢复并触发 onResume
+            val waitDeadline = SystemClock.elapsedRealtime() + 8000L
+            while (SystemClock.elapsedRealtime() < waitDeadline) {
+                if (ApplicationHook.lastActivityResumedAtMs >= bringBackRequestedAt) break
+                delay(250L)
+            }
+            delay(500L) // 等待页面生命周期与网络通道完全恢复
             val fgAfter = ApplicationHook.topActivity?.get()?.javaClass?.simpleName ?: "NONE"
             val pausedDuringJump = ApplicationHook.lastActivityPausedAtMs > startedElapsed
             val record = FakeJumpAuditRecord(
                 source = source,
-                mode = "REAL_JUMP",
+                mode = if (quickFlash) "QUICK_FLASH_REAL" else "REAL_JUMP",
                 board = board,
                 taskTitle = taskTitle.ifBlank { targetLabel },
                 target = targetLabel,
@@ -379,7 +419,7 @@ object ActivityJumpHelper {
             val pausedDuringJump = ApplicationHook.lastActivityPausedAtMs > startedElapsed
             val record = FakeJumpAuditRecord(
                 source = source,
-                mode = "REAL_JUMP",
+                mode = if (quickFlash) "QUICK_FLASH_REAL" else "REAL_JUMP",
                 board = board,
                 taskTitle = taskTitle.ifBlank { targetLabel },
                 target = targetLabel,

@@ -39,6 +39,7 @@ class BaseModel : Model() {
         modelFields.addField(autoRunOnHostStart) // 随宿主启动自动执行
         modelFields.addField(stayAwake) // 是否保持唤醒状态
         modelFields.addField(jumpExecutionMode) // 跳转任务执行策略
+        modelFields.addField(externalCallbackQuickReturn) // 端外无倒计时跳转·快闪秒切秒回
 
         // 2. 调度时间与轮次
         modelFields.addField(taskExecutionRounds) // 任务执行轮数
@@ -153,6 +154,14 @@ class BaseModel : Model() {
             JumpExecutionMode.SMART_FAKE.code,
             JumpExecutionMode.labels,
             "全部虚假跳转（默认）：所有跳转任务均在淘宝前台内静默模拟并尝试服务端结算，不切出外部App，避免后台断网；仅伪装可完成项：直接跳过强回调外部App；混合模式：仅支付宝/快手等强回调任务拉起外部App后自动切回。"
+        )
+
+        @Getter
+        val externalCallbackQuickReturn: BooleanModelField = BooleanModelField(
+            "external_callback_quick_return",
+            "端外无倒计时跳转·快闪秒切秒回",
+            false,
+            "仅针对支付宝/百度/快手/美团/头条等「不带浏览倒计时」的端外强回调跳转：关闭(方案1)全程假跳转不切出且无倒计时假跳转提速至2秒；开启(方案2)将这类任务统一排到本轮最后，无动画快闪拉起目标App约1.2秒后立即自动拉回淘宝并等待回前台再复查。注：Android 系统限制无法完全隐身后台拉起第三方界面，建议为淘宝开启「后台弹出界面」权限实现全自动秒回。"
         )
 
         @Getter

@@ -9,6 +9,7 @@ import com.mangi.taotaosign.model.ModelFields
 import com.mangi.taotaosign.model.ModelGroup
 import com.mangi.taotaosign.model.modelFieldExt.BooleanModelField
 import com.mangi.taotaosign.util.ActivityJumpHelper
+import com.mangi.taotaosign.util.DurationFormatter
 import com.mangi.taotaosign.util.FakeJumpCoordinator
 import com.mangi.taotaosign.util.InteractiveTaskFilter
 import com.mangi.taotaosign.util.JumpExecutionMode
@@ -338,6 +339,7 @@ class CoinTask : ModelTask() {
             val todaySkippedTitles = mutableListOf<String>()
             val todayExtCallbackTitles = mutableListOf<String>()
             val jumpMode = JumpExecutionMode.fromCode(BaseModel.jumpExecutionMode.value)
+            val quickReturn = BaseModel.externalCallbackQuickReturn.value
             val policySwitches = TaskAdmissionPolicy.Switches(
                 allowBrowseSystem = browseMaster.value && browseSystemBrowse.value,
                 allowBrowseItem = browseMaster.value && browseTaskBrowse.value,
@@ -384,14 +386,15 @@ class CoinTask : ModelTask() {
                 val androidAppName = assets.optJSONObject("extra")?.optString("androidAppName", "") ?: ""
                 val proto = JumpTaskPolicy.classify(type, actionType, action, title, androidAppName)
                 val isExtCb = proto == JumpProtocol.EXTERNAL_CALLBACK_SWITCH
-                if (Status.hasFlagToday("coin::ext_callback::$id") && JumpTaskPolicy.shouldUseFakeJump(proto, jumpMode)) {
+                val useFakeForTask = JumpTaskPolicy.shouldUseFakeJump(proto, jumpMode, quickReturn, title, desc)
+                if (Status.hasFlagToday("coin::ext_callback::$id") && useFakeForTask) {
                     todayExtCallbackTitles.add(title)
                     filteredCount++
                     continue
                 }
                 if (Status.hasFlagToday("coin::reject::$id")) {
                     if (isExtCb) {
-                        if (JumpTaskPolicy.shouldUseFakeJump(proto, jumpMode)) {
+                        if (useFakeForTask) {
                             todayExtCallbackTitles.add(title)
                             filteredCount++
                             continue
@@ -469,8 +472,23 @@ class CoinTask : ModelTask() {
                 }
             }
 
-            // 2. 执行待浏览任务；每确认完成 1 项递增计数，跨过新档位立即复查领取，轮末再做兜底复查。
-            for (t in planBrowse) {
+            // 2. 执行待浏览任务；端外强回调真跳转排到本轮最后，避免切出影响前面静默任务。
+            val (deferredExternalTasks, silentTasks) = planBrowse.partition { item ->
+                val itemAssets = item.optJSONObject("assets") ?: JSONObject()
+                val itemTitle = item.optString("__title", itemAssets.optString("title", item.optString("id")))
+                val itemDesc = itemAssets.optString("desc", "")
+                val itemType = item.optString("taskType", "")
+                val itemAction = itemAssets.optString("action", "")
+                val itemActionType = itemAssets.optString("actionType", "")
+                val itemAndroidApp = itemAssets.optJSONObject("extra")?.optString("androidAppName", "") ?: ""
+                val itemProto = JumpTaskPolicy.classify(itemType, itemActionType, itemAction, itemTitle, itemAndroidApp)
+                JumpTaskPolicy.shouldDeferToEndOfRound(itemProto, jumpMode, quickReturn, itemTitle, itemDesc)
+            }
+            if (deferredExternalTasks.isNotEmpty()) {
+                logCoin("⚡ 已将 ${deferredExternalTasks.size} 项端外快闪跳转排至本轮最后执行，避免影响静默任务")
+            }
+            val orderedBrowse = silentTasks + deferredExternalTasks
+            for (t in orderedBrowse) {
                 if (RequestManager.isCircuitOpen()) {
                     if (RequestManager.isNetworkPaused()) {
                         logCoin("⏸️ 检测到断网暂停信号，提前结束本轮淘金币任务")
@@ -788,6 +806,7 @@ class CoinTask : ModelTask() {
         val actionType = t.optJSONObject("assets")?.optString("actionType", "") ?: ""
         val androidAppName = extraObj?.optString("androidAppName", "") ?: ""
         val jumpMode = JumpExecutionMode.fromCode(BaseModel.jumpExecutionMode.value)
+        val quickReturn = BaseModel.externalCallbackQuickReturn.value
         val protocol = JumpTaskPolicy.classify(
             taskType = taskType,
             actionType = actionType,
@@ -795,6 +814,9 @@ class CoinTask : ModelTask() {
             title = title,
             androidAppName = androidAppName
         )
+        val useFakeJump = JumpTaskPolicy.shouldUseFakeJump(protocol, jumpMode, quickReturn, title, desc)
+        val isQuickFlash = !useFakeJump && JumpTaskPolicy.shouldUseQuickFlashRealJump(protocol, quickReturn, title, desc)
+        val stayMs = JumpTaskPolicy.stayDurationMs(protocol, useFakeJump, quickReturn, title, desc)
         val isExternalCallback = protocol == JumpProtocol.EXTERNAL_CALLBACK_SWITCH
         val isThirdPartyApp = protocol == JumpProtocol.EXTERNAL_CALLBACK_SWITCH ||
                 protocol == JumpProtocol.XIANYU_LANDING_JUMP ||
@@ -839,7 +861,7 @@ class CoinTask : ModelTask() {
                 logCoinFailure("任务[$title] 此前结算已提交，但服务端进度尚未确认；为避免重复提交，本轮不再执行")
                 break
             }
-            if (isExternalCallback && JumpTaskPolicy.shouldUseFakeJump(protocol, jumpMode) && Status.hasFlagToday("coin::ext_callback::$id")) {
+            if (isExternalCallback && useFakeJump && Status.hasFlagToday("coin::ext_callback::$id")) {
                 logCoin("ℹ️ 淘金币外部跳转[$title] 需对方App端外回调（当前虚假跳转不切出），本次跳过")
                 break
             }
@@ -1065,7 +1087,6 @@ class CoinTask : ModelTask() {
                     }
 
                     // 3. 停留与浏览心跳
-                    val useFakeJump = JumpTaskPolicy.shouldUseFakeJump(protocol, jumpMode)
                     if (isThirdPartyApp) {
                         val landingUrl = initialParams.optString("landingUrl", "")
                             .ifEmpty { initialParams.optJSONObject("extra")?.optString("landingUrl", "") ?: "" }
@@ -1073,10 +1094,11 @@ class CoinTask : ModelTask() {
                         val jumped = ActivityJumpHelper.jumpToExternalApp(
                             resolvedAction = action,
                             landingUrl = landingUrl,
-                            stayDurationMs = 4500L,
+                            stayDurationMs = stayMs,
                             fakeJump = useFakeJump,
                             board = "coin",
-                            taskTitle = title
+                            taskTitle = title,
+                            quickFlash = isQuickFlash
                         ) { logCoin(it) }
                         if (!jumped) {
                             if (!useFakeJump && isExternalCallback) {
@@ -1084,8 +1106,8 @@ class CoinTask : ModelTask() {
                                 logCoin("ℹ️ 淘金币跳转任务[$title] 未安装目标App且无可用落地页，今日跳过")
                                 break
                             }
-                            logCoin("淘金币跳转任务[$title] 页面停留模拟中 (5.2秒)...")
-                            delay(5200L)
+                            logCoin("淘金币跳转任务[$title] 页面停留模拟中 (${DurationFormatter.format(stayMs)})...")
+                            delay(stayMs)
                         } else {
                             var confirmedByCallback = false
                             val checkAttempts = if (!useFakeJump) 2 else 1
@@ -1107,6 +1129,20 @@ class CoinTask : ModelTask() {
                                         confirmedByCallback = true
                                         break
                                     }
+                                    if (!useFakeJump && attempt + 1 == checkAttempts) {
+                                        val sceneReq = JSONObject().apply {
+                                            put("sceneId", sceneId)
+                                            put("from", "page")
+                                        }
+                                        val sceneResp = RequestManager.requestString("mtop.taobao.pentaprism.scene.query", sceneReq.toString(), version = "1.0", needEcode = true)
+                                        if (CoinProgressReview.classifyWithListRemoval(sceneResp, deliveryId, beforeProgress ?: 0, maxTimes ?: 1) == CoinProgressReview.Result.COMPLETE) {
+                                            logCoin("✅ 淘金币任务[$title] 外部跳转已由服务端确认完成，$ACTUAL_CREDIT_NOTICE")
+                                            Status.setFlagToday("coin::done::$id")
+                                            onTaskProgressed?.invoke()
+                                            confirmedByCallback = true
+                                            break
+                                        }
+                                    }
                                 } catch (_: Throwable) {}
                             }
                             if (confirmedByCallback || !sessionValid()) break
@@ -1118,18 +1154,18 @@ class CoinTask : ModelTask() {
                         if (useFakeJump && FakeJumpCoordinator.isDispatchableExternalScheme(action)) {
                             ActivityJumpHelper.simulateFakeJump(
                                 resolvedAction = action,
-                                stayDurationMs = 5200L,
+                                stayDurationMs = stayMs,
                                 board = "coin",
                                 taskTitle = title
                             ) { logCoin(it) }
                         } else {
-                            logCoin("🎭 淘金币端内跳转任务[$title] 伪装停留 5.2秒（前台不切出）...")
-                            delay(5200L)
+                            logCoin("🎭 淘金币端内跳转任务[$title] 伪装停留 ${DurationFormatter.format(stayMs)}（前台不切出）...")
+                            delay(stayMs)
                             ActivityJumpHelper.recordProtocolAudit(
                                 board = "coin",
                                 taskTitle = title,
                                 target = FakeJumpCoordinator.describeTarget(action, ""),
-                                stayMs = 5200L,
+                                stayMs = stayMs,
                                 outcome = "PASS"
                             )
                         }

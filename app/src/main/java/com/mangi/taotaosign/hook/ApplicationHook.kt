@@ -1145,6 +1145,7 @@ class ApplicationHook {
 
                 override fun onActivityResumed(activity: Activity) {
                     topActivity = java.lang.ref.WeakReference(activity)
+                    lastActivityResumedAtMs = android.os.SystemClock.elapsedRealtime()
                     if (!bootDone) {
                         bootWake = true
                     }
@@ -1668,6 +1669,10 @@ class ApplicationHook {
         @JvmField
         @Volatile
         var lastActivityPausedAtMs: Long = 0L
+
+        @JvmField
+        @Volatile
+        var lastActivityResumedAtMs: Long = 0L
 
 
 
