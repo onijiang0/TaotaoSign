@@ -133,6 +133,8 @@ class CoinTask : ModelTask() {
     }
 
     private var failures = TaskFailureSummary()
+    @Volatile
+    private var allBonusTiersHandledThisRound: Boolean = false
     private fun logCoinFailure(msg: String) {
         failures.record()
         logCoinWarn(msg)
@@ -166,6 +168,7 @@ class CoinTask : ModelTask() {
 
     override suspend fun runSuspend() {
         failures = TaskFailureSummary()
+        allBonusTiersHandledThisRound = false
         logCoin("💰 淘金币任务开始")
 
         // 1. 每日签到
@@ -179,6 +182,8 @@ class CoinTask : ModelTask() {
                 kotlinx.coroutines.currentCoroutineContext().ensureActive()
                 if (RequestManager.isCircuitOpen()) {
                     logCoin("连续请求失败，停止累计奖励复查")
+                } else if (allBonusTiersHandledThisRound) {
+                    // 本轮已确认今日各档位累计奖励均处理完毕，跳过轮末重复查表
                 } else if (coinBonus.value || coinAward.value) {
                     TaskTurnGate.withTurn("coin") {
                         logCoin("🔎 本轮结束，重新查询淘金币累计奖励状态")
@@ -330,6 +335,7 @@ class CoinTask : ModelTask() {
             var doneCount = 0
             var filteredCount = 0
             var unknownCount = 0
+            val todaySkippedTitles = mutableListOf<String>()
             val policySwitches = TaskAdmissionPolicy.Switches(
                 allowBrowseSystem = browseMaster.value && browseSystemBrowse.value,
                 allowBrowseItem = browseMaster.value && browseTaskBrowse.value,
@@ -372,6 +378,7 @@ class CoinTask : ModelTask() {
                     continue
                 }
                 if (Status.hasFlagToday("coin::reject::$id")) {
+                    todaySkippedTitles.add(title)
                     filteredCount++
                     continue
                 }
@@ -409,6 +416,9 @@ class CoinTask : ModelTask() {
                 }
             }
 
+            if (todaySkippedTitles.isNotEmpty()) {
+                logCoin("ℹ️ 淘金币今日已跳过(${todaySkippedTitles.size}项，已记录受限/需端外回调)：${todaySkippedTitles.joinToString("、")}")
+            }
             logCoin("📋 淘金币盘点汇总: 总计 ${model.size} | 已完成 $doneCount | 待领奖 ${planAwards.size} | 将执行 ${planBrowse.size} | 过滤跳过 $filteredCount | 未知跳过 $unknownCount")
 
             // 1. 优先领取已就绪的普通任务奖励
@@ -797,16 +807,25 @@ class CoinTask : ModelTask() {
         var confirmedTimes: Int? = t.optJSONObject("progress")?.let { p ->
             if (p.has("times")) p.optInt("times", -1).takeIf { it >= 0 } else null
         }
+        val baseTimes = confirmedTimes ?: 0
+        var ranAnyRound = false
 
         for (r in 0 until runs) {
             if (!sessionValid()) { logCoinFailure("淘宝账号已变化，停止后续轮次"); break }
-            val runKey = "coin::browse::$id::$r"
-            val pendingKey = "coin::review_pending::$id::$r"
+            val serverRound = baseTimes + r
+            val pendingRound = CoinLogFormatting.pendingRoundIndex(baseTimes, r)
+            val runKey = CoinLogFormatting.browseRunKey(id, baseTimes, r)
+            val pendingKey = "coin::review_pending::$id::$pendingRound"
             if (Status.hasFlagToday(pendingKey)) {
                 logCoinFailure("任务[$title] 此前结算已提交，但服务端进度尚未确认；为避免重复提交，本轮不再执行")
                 break
             }
-            if (Status.hasFlagToday(runKey) || Status.hasFlagToday("coin::reject::$id")) break
+            if (Status.hasFlagToday("coin::reject::$id")) {
+                logCoin("ℹ️ 淘金币任务[$title] 今日已标记跳过，不再重试")
+                break
+            }
+            if (Status.hasFlagToday(runKey)) continue
+            ranAnyRound = true
 
             try {
                 val originQueryId = Regex("""originQueryId=([a-zA-Z0-9]+)""").find(action)?.groupValues?.get(1)
@@ -880,7 +899,7 @@ class CoinTask : ModelTask() {
                         Status.setFlagToday(runKey)
                         AsacManager.reportCredentialSuccess()
                         onTaskProgressed?.invoke()
-                        logCoin("✅ 淘金币网赚视频任务[$title] 第${r + 1}次伪装结算成功，$ACTUAL_CREDIT_NOTICE")
+                        logCoin("✅ 淘金币网赚视频任务[$title] 第${serverRound + 1}次伪装结算成功，$ACTUAL_CREDIT_NOTICE")
                     } else if (finishResp.contains("REQUEST_SOURCE_REJECT", ignoreCase = true) ||
                         finishResp.contains("FROM_FILTER_NOT_HIT", ignoreCase = true)
                     ) {
@@ -1121,7 +1140,7 @@ class CoinTask : ModelTask() {
 
                 // A3: 获取期望收益文案
                 val expectedText = extractConfiguredCoinReward(t).ifEmpty { "淘金币" }
-                logCoin("淘金币任务[$title] 第${r + 1}次结算请求已提交 (期望: $expectedText)...")
+                logCoin("淘金币任务[$title] 第${serverRound + 1}次结算请求已提交 (期望: $expectedText)...")
 
                 // B1: 结算与凭证更新封装为 NonCancellable 原子段
                 if (!sessionValid()) { logCoinFailure("淘宝账号已变化，未提交结算"); break }
@@ -1150,7 +1169,7 @@ class CoinTask : ModelTask() {
                         }
                     }
                     // 先保存待复查状态：提交后进程退出或响应丢失时也不能盲目重发。
-                    if (!sessionValid() || !pendingJournal.tryBeginCoin(pendingAccount, sceneId, deliveryId, id, r)) {
+                    if (!sessionValid() || !pendingJournal.tryBeginCoin(pendingAccount, sceneId, deliveryId, id, pendingRound)) {
                         persistentBlocked = true
                         return@withContext CoinTriggerResult(false, false, false, false, "pending")
                     }
@@ -1174,7 +1193,7 @@ class CoinTask : ModelTask() {
                     val limit = res.contains("reach_upper_limit") || res.contains("REACH_UPPER_LIMIT")
                     if (succ) {
                         Status.setFlagToday(runKey)
-                        logCoin("淘金币任务[$title] 第${r + 1}次结算请求成功，正在复查服务端进度；奖励到账尚未确认")
+                        logCoin("淘金币任务[$title] 第${serverRound + 1}次结算请求成功，正在复查服务端进度；奖励到账尚未确认")
                     }
                     CoinTriggerResult(succ, idemp, rej, limit, if (res.length > 80) res.substring(0, 80) else res)
                 }
@@ -1271,7 +1290,7 @@ class CoinTask : ModelTask() {
                     logCoin("🎯 任务[$title] 已达今日上限，按完成处理")
                     break
                 } else if (isIdemp) {
-                    logCoinFailure("任务[$title] 第${r + 1}次遇幂等重复拦截(不可重复提交)，结束本项后续轮次")
+                    logCoinFailure("任务[$title] 第${serverRound + 1}次遇幂等重复拦截(不可重复提交)，结束本项后续轮次")
                     break
                 } else if (isRej) {
                     Status.setFlagToday("reject::$id")
@@ -1315,6 +1334,9 @@ class CoinTask : ModelTask() {
                 logCoinError("任务[$title] 执行异常: ${e.message}")
                 break
             }
+        }
+        if (!ranAnyRound && !Status.hasFlagToday("coin::reject::$id")) {
+            logCoin("ℹ️ 淘金币任务[$title] 今日已执行完对应轮次，跳过重复提交")
         }
     }
 
@@ -1368,11 +1390,14 @@ class CoinTask : ModelTask() {
                 return
             }
 
+            var foundLinked = false
+            var allTiersAlreadyDone = true
             for (t in model) {
                 val id = t.optString("id", "")
                 val assetsMode = t.optString("assetsMode", "")
                 val subList = t.optJSONArray("subList")
                 if (subList == null || (id != "89233" && assetsMode != "LINKED")) continue
+                foundLinked = true
 
                 logCoin("📋 检查淘金币今日累计奖励 (发现 ${subList.length()} 档奖励)...")
 
@@ -1380,6 +1405,7 @@ class CoinTask : ModelTask() {
                     val sub = subList.optJSONObject(j) ?: continue
                     val tp = sub.optJSONObject("taskParams")
                     if (tp == null) {
+                        allTiersAlreadyDone = false
                         logCoinFailure("累计奖励第 ${j + 1} 档缺少 taskParams，无法判断或领取")
                         continue
                     }
@@ -1394,6 +1420,7 @@ class CoinTask : ModelTask() {
                         ?.ifEmpty { rResult.optString("amount", "") }
                         ?: ""
                     val configuredReward = if (coinAmount.isNotEmpty()) "$coinAmount 淘金币" else "奖励"
+                    val claimedLine = CoinLogFormatting.formatBonusClaimedLine(awardIdx, coinAmount)
                     val threshold = sub.optInt("awardThreshold", 0)
 
                     // 1. 判断真实领取状态 (注意: assets.extra.completeDesc="已领取" 是静态文案模板，不可作为状态依据！)
@@ -1409,17 +1436,18 @@ class CoinTask : ModelTask() {
 
                     if (isAlreadyClaimed) {
                         Status.setFlagToday(bkey)
-                        logCoin("今日累计奖励第 $awardIdx 档 ($configuredReward): 今日已领取过(无需重复领取)")
+                        logCoin(claimedLine)
                         continue
                     }
 
                     // 历史日标记也用于自动发放和当日拒领，只用于防重，不能证明已入账。
                     when (Status.readFlagToday(bkey)) {
                         true -> {
-                            logCoin("累计奖励第 $awardIdx 档 ($configuredReward)：该账号今日已有处理记录，跳过重复领取")
+                            logCoin(claimedLine)
                             continue
                         }
                         null -> {
+                            allTiersAlreadyDone = false
                             logCoinFailure("累计奖励第 $awardIdx 档：无法读取该账号的今日处理记录，未发送领奖请求")
                             continue
                         }
@@ -1432,6 +1460,7 @@ class CoinTask : ModelTask() {
                     val canClaim = CoinBonusEligibility.canClaim(status, progStatus, isComplete, completedCount, threshold)
 
                     if (!canClaim) {
+                        allTiersAlreadyDone = false
                         logCoin("⏳ 今日累计奖励第 $awardIdx 档 ($configuredReward): 未确认可领取 (门槛 $threshold，完成记录 $completedCount)")
                         continue
                     }
@@ -1451,10 +1480,11 @@ class CoinTask : ModelTask() {
                         val asac = latestAsac
                         if (asac.isNotEmpty()) put("asac", asac)
                     }
-                    if (RequestManager.isCircuitOpen()) break
+                    if (RequestManager.isCircuitOpen()) { allTiersAlreadyDone = false; break }
                     val account = UserMap.currentUid.orEmpty()
                     val journal = ApplicationHook.appContext?.filesDir?.let { PendingSettlementJournal(File(it, "pending-settlements")) }
                     if (account.isBlank() || journal == null) {
+                        allTiersAlreadyDone = false
                         logCoinFailure("累计奖励第 $awardIdx 档无法创建待核实记录，未发送请求")
                         continue
                     }
@@ -1464,10 +1494,12 @@ class CoinTask : ModelTask() {
                         RequestManager.requestString("mtop.taobao.pentaprism.scene.award", awardReq.toString(), version = "1.0", needEcode = true)
                     }
                     if (ares == null) {
+                        allTiersAlreadyDone = false
                         logCoinFailure("累计奖励第 $awardIdx 档存在待核实记录或存储不可用，未重复发送")
                         continue
                     }
                     if (ares.isBlank() && RequestManager.wasLastRequestUnsentNetworkError()) {
+                        allTiersAlreadyDone = false
                         journal.resolveForActiveRun(account, "coin-award", awardScene, awardKey)
                         logCoinFailure("累计奖励第 $awardIdx 档网络不可用(${RequestManager.lastResponseRetCode()})，请求未发出")
                         continue
@@ -1481,7 +1513,7 @@ class CoinTask : ModelTask() {
                         aRepeat -> {
                             Status.setFlagToday(bkey)
                             journal.resolveForActiveRun(account, "coin-award", awardScene, awardKey)
-                            logCoin("ℹ️ 今日累计奖励第 $awardIdx 档 ($configuredReward): 今日已领取过(重复确认)")
+                            logCoin(claimedLine)
                         }
                         isRealSuccess -> {
                             Status.setFlagToday(bkey)
@@ -1493,18 +1525,24 @@ class CoinTask : ModelTask() {
                             logCoin("ℹ️ 今日累计奖励第 $awardIdx 档 为自动发放类，跳过手动领取")
                         }
                         ares.contains("task_not_complete") -> {
+                            allTiersAlreadyDone = false
                             Status.setFlagToday(bkey)
                             logCoinFailure("⚠️ 今日累计奖励第 $awardIdx 档 领取被拒：尚未达标，今日暂不重试")
                         }
                         ares.contains("param_invalid") -> {
+                            allTiersAlreadyDone = false
                             logCoinError("❌ 今日累计奖励第 $awardIdx 档 领奖参数错误(awardIndex=$awardIdx): ${ares.take(120)}")
                         }
                         else -> {
+                            allTiersAlreadyDone = false
                             logCoinFailure("今日累计奖励第 $awardIdx 档 领取反馈: $aEc (${aData?.optString("errorMsg", "")})")
                         }
                     }
                     delay(500L)
                 }
+            }
+            if (foundLinked && allTiersAlreadyDone) {
+                allBonusTiersHandledThisRound = true
             }
         } catch (e: CancellationException) {
             throw e

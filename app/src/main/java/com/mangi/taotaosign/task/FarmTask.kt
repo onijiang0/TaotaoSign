@@ -1103,7 +1103,10 @@ class FarmTask : ModelTask() {
 
 
 
-            for (i in 0 until model.length()) {
+            val todaySkippedTitles = mutableListOf<String>()
+        val todayDoneTitles = mutableListOf<String>()
+
+        for (i in 0 until model.length()) {
 
                 val item = model.getJSONObject(i)
 
@@ -1313,6 +1316,9 @@ class FarmTask : ModelTask() {
 
 
 
+        val todaySkippedTitles = mutableListOf<String>()
+        val todayDoneTitles = mutableListOf<String>()
+
         for (i in 0 until model.length()) {
 
             if (RequestManager.isCircuitOpen()) break
@@ -1367,15 +1373,13 @@ class FarmTask : ModelTask() {
             val rkey = "farm::reject::5387::$did"
 
             if (Status.hasFlagToday(rkey)) {
-
+                todaySkippedTitles.add(title)
                 continue
-
             }
 
             if (Status.hasFlagToday("farm::done::5387::$did")) {
-
+                todayDoneTitles.add(title)
                 continue
-
             }
 
 
@@ -1500,6 +1504,13 @@ class FarmTask : ModelTask() {
                 logFarm("农场任务[$title] 为浏览类，已由设置关闭 (跳过)")
             }
 
+        }
+
+        if (todaySkippedTitles.isNotEmpty()) {
+            logFarm("ℹ️ 农场今日已跳过(${todaySkippedTitles.size}项，已记录受限/需端外回调)：${todaySkippedTitles.joinToString("、")}")
+        }
+        if (todayDoneTitles.isNotEmpty()) {
+            logFarm("ℹ️ 农场今日已完成(${todayDoneTitles.size}项，跳过重复执行)：${todayDoneTitles.joinToString("、")}")
         }
 
     }
@@ -2252,6 +2263,11 @@ class FarmTask : ModelTask() {
             }
 
             RequestManager.requestString("mtop.taobao.pentaprism.scene.reportClick", clickReq.toString(), version = "1.0")
+            if (RequestManager.isCircuitOpen()) {
+                journal.resolveForActiveRun(account, "farm-sign", sceneId, did)
+                logFarm("⏸️ 检测到断网暂停信号，未发送农场礼包[$title]结算请求")
+                return
+            }
 
             val trigReq = JSONObject().apply {
                 put("activityId", activityId)
@@ -2266,7 +2282,7 @@ class FarmTask : ModelTask() {
             }
 
             val trigResp = RequestManager.requestString("mtop.taobao.pentaprism.scene.trigger", trigReq.toString(), version = "1.0")
-            if (trigResp.isBlank() && RequestManager.wasLastRequestUnsentNetworkError()) {
+            if (trigResp.isBlank() && (RequestManager.wasLastRequestUnsentNetworkError() || RequestManager.isCircuitOpen())) {
                 journal.resolveForActiveRun(account, "farm-sign", sceneId, did)
                 logFarmFailure("农场礼包[$title] 网络不可用(${RequestManager.lastResponseRetCode()})，请求未发出")
                 return
