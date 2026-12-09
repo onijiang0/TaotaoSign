@@ -336,6 +336,8 @@ class CoinTask : ModelTask() {
             var filteredCount = 0
             var unknownCount = 0
             val todaySkippedTitles = mutableListOf<String>()
+            val todayExtCallbackTitles = mutableListOf<String>()
+            val jumpMode = JumpExecutionMode.fromCode(BaseModel.jumpExecutionMode.value)
             val policySwitches = TaskAdmissionPolicy.Switches(
                 allowBrowseSystem = browseMaster.value && browseSystemBrowse.value,
                 allowBrowseItem = browseMaster.value && browseTaskBrowse.value,
@@ -377,15 +379,29 @@ class CoinTask : ModelTask() {
                     doneCount++
                     continue
                 }
-                if (Status.hasFlagToday("coin::reject::$id")) {
-                    todaySkippedTitles.add(title)
-                    filteredCount++
-                    continue
-                }
-
                 val action = assets.optString("action", "")
                 val actionType = assets.optString("actionType", "")
                 val androidAppName = assets.optJSONObject("extra")?.optString("androidAppName", "") ?: ""
+                val proto = JumpTaskPolicy.classify(type, actionType, action, title, androidAppName)
+                val isExtCb = proto == JumpProtocol.EXTERNAL_CALLBACK_SWITCH
+                if (Status.hasFlagToday("coin::ext_callback::$id") && JumpTaskPolicy.shouldUseFakeJump(proto, jumpMode)) {
+                    todayExtCallbackTitles.add(title)
+                    filteredCount++
+                    continue
+                }
+                if (Status.hasFlagToday("coin::reject::$id")) {
+                    if (isExtCb) {
+                        if (JumpTaskPolicy.shouldUseFakeJump(proto, jumpMode)) {
+                            todayExtCallbackTitles.add(title)
+                            filteredCount++
+                            continue
+                        }
+                    } else {
+                        todaySkippedTitles.add(title)
+                        filteredCount++
+                        continue
+                    }
+                }
                 val decision = TaskAdmissionPolicy.evaluate(
                     TaskAdmissionPolicy.Descriptor(
                         id = id,
@@ -416,8 +432,11 @@ class CoinTask : ModelTask() {
                 }
             }
 
+            if (todayExtCallbackTitles.isNotEmpty()) {
+                logCoin("ℹ️ 淘金币外部App跳转跳过(${todayExtCallbackTitles.size}项，需对方App端外回调，当前为虚假跳转不切出)：${todayExtCallbackTitles.joinToString("、")}")
+            }
             if (todaySkippedTitles.isNotEmpty()) {
-                logCoin("ℹ️ 淘金币今日已跳过(${todaySkippedTitles.size}项，已记录受限/需端外回调)：${todaySkippedTitles.joinToString("、")}")
+                logCoin("ℹ️ 淘金币今日已跳过(${todaySkippedTitles.size}项，服务端来源限制)：${todaySkippedTitles.joinToString("、")}")
             }
             logCoin("📋 淘金币盘点汇总: 总计 ${model.size} | 已完成 $doneCount | 待领奖 ${planAwards.size} | 将执行 ${planBrowse.size} | 过滤跳过 $filteredCount | 未知跳过 $unknownCount")
 
@@ -658,7 +677,6 @@ class CoinTask : ModelTask() {
         val id = t.optString("id")
         val title = t.optString("__title", id)
         val remain = t.optInt("__remain", 1)
-        val runs = Math.min(remain, 3)
 
         val initialParams = t.optJSONObject("taskParams") ?: JSONObject()
         var currentParams = JSONObject(initialParams.toString())
@@ -801,6 +819,7 @@ class CoinTask : ModelTask() {
             return
         }
 
+        val runs = Math.min(remain, if (isJump) 10 else 5)
         val maxTimes: Int? = t.optJSONObject("progress")?.let { p ->
             if (p.has("maxTimes")) p.optInt("maxTimes", -1).takeIf { it > 0 } else null
         }
@@ -820,7 +839,11 @@ class CoinTask : ModelTask() {
                 logCoinFailure("任务[$title] 此前结算已提交，但服务端进度尚未确认；为避免重复提交，本轮不再执行")
                 break
             }
-            if (Status.hasFlagToday("coin::reject::$id")) {
+            if (isExternalCallback && JumpTaskPolicy.shouldUseFakeJump(protocol, jumpMode) && Status.hasFlagToday("coin::ext_callback::$id")) {
+                logCoin("ℹ️ 淘金币外部跳转[$title] 需对方App端外回调（当前虚假跳转不切出），本次跳过")
+                break
+            }
+            if (!isExternalCallback && Status.hasFlagToday("coin::reject::$id")) {
                 logCoin("ℹ️ 淘金币任务[$title] 今日已标记跳过，不再重试")
                 break
             }
@@ -1264,7 +1287,14 @@ class CoinTask : ModelTask() {
                             break
                         }
                         CoinProgressReview.Result.ADVANCED -> {
-                            confirmedTimes = (beforeProgress ?: 0) + 1
+                            val nextTimes = reviewedModel?.optJSONObject("progress")?.optInt("times", -1)
+                                ?.takeIf { it >= 0 } ?: ((beforeProgress ?: 0) + 1)
+                            confirmedTimes = nextTimes
+                            reviewedModel?.optJSONObject("taskParams")?.let { nextParams ->
+                                currentParams = mergeTaskParams(currentParams, nextParams)
+                                nextParams.optString("implId", "").takeIf { it.isNotEmpty() }?.let { curImplId = it }
+                                nextParams.optString("fromToken", "").takeIf { it.isNotEmpty() }?.let { curFromToken = it }
+                            }
                             if (!pendingJournal.resolveForActiveRun(pendingAccount, "coin", sceneId, deliveryId)) {
                                 logCoinFailure("任务[$title] 已复查但待核实记录无法解除，停止后续轮次")
                                 break
@@ -1273,7 +1303,7 @@ class CoinTask : ModelTask() {
                             if (readyAwardModel != null && coinAward.value) {
                                 doAward(readyAwardModel)
                             }
-                            logCoin("✅ 淘金币任务[$title] 服务端复查确认进度增加；奖励到账尚未确认")
+                            logCoin("✅ 淘金币任务[$title] 服务端复查确认进度推进 ($nextTimes/${maxTimes ?: "?"})；奖励到账尚未确认")
                             onTaskProgressed?.invoke()
                         }
                         CoinProgressReview.Result.UNCONFIRMED -> {
@@ -1293,14 +1323,22 @@ class CoinTask : ModelTask() {
                     logCoinFailure("任务[$title] 第${serverRound + 1}次遇幂等重复拦截(不可重复提交)，结束本项后续轮次")
                     break
                 } else if (isRej) {
-                    Status.setFlagToday("reject::$id")
-                    Status.setFlagToday("coin::reject::$id")
-                    if ((settleSourceLimit && isJump) || isExternalCallback) {
+                    if (isExternalCallback) {
+                        Status.setFlagToday("coin::ext_callback::$id")
                         if (pendingJournal.resolveForActiveRun(pendingAccount, "coin", sceneId, deliveryId)) {
                             Status.removeFlagToday(pendingKey)
                         }
-                        logCoin("ℹ️ 淘金币跳转任务[$title] 需第三方端外回调或受来源限制，今日跳过")
+                        logCoin("ℹ️ 淘金币外部跳转[$title] 需对方App端外回调（当前虚假跳转不切出），本次跳过")
+                    } else if (settleSourceLimit && isJump) {
+                        Status.setFlagToday("reject::$id")
+                        Status.setFlagToday("coin::reject::$id")
+                        if (pendingJournal.resolveForActiveRun(pendingAccount, "coin", sceneId, deliveryId)) {
+                            Status.removeFlagToday(pendingKey)
+                        }
+                        logCoin("ℹ️ 淘金币跳转任务[$title] 服务端来源限制，今日跳过")
                     } else {
+                        Status.setFlagToday("reject::$id")
+                        Status.setFlagToday("coin::reject::$id")
                         failures.record()
                         // 铁律 2：单任务被拒只记入该任务的当日黑名单，绝不动全局 asac。
                         // 仅当多个不同任务连续报凭据级错误时，AsacManager 内部才会判定 asac 真失效。

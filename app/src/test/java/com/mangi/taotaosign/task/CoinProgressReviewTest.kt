@@ -39,6 +39,14 @@ class CoinProgressReviewTest {
         assertEquals("COMPLETE", review(statusComplete, 0))
     }
 
+    @Test fun multiRoundCurrentCompleteWithRemainingRoundsReturnsAdvanced() {
+        val midRound = """{"ret":["SUCCESS::ok"],"data":{"errorCode":"success","model":{"complete":"true","taskParams":{"deliveryId":"79084"},"progress":{"times":"1","maxTimes":"10","needTimes":"9","reachLimit":"false","status":"CURRENT_COMPLETE"}}}}"""
+        assertEquals("ADVANCED", CoinProgressReview.classify(midRound, "79084", before = 0).toString())
+
+        val finalRound = """{"ret":["SUCCESS::ok"],"data":{"errorCode":"success","model":{"complete":"true","taskParams":{"deliveryId":"79084"},"progress":{"times":"10","maxTimes":"10","needTimes":"0","reachLimit":"true","status":"COMPLETE"}}}}"""
+        assertEquals("COMPLETE", CoinProgressReview.classify(finalRound, "79084", before = 9).toString())
+    }
+
     @Test fun finalRoundListRemovalConfirmsCompletionOnlyWhenSceneListIsValid() {
         val listWithout42 = """{"ret":["SUCCESS::ok"],"data":{"model":[{"taskParams":{"deliveryId":"99"},"progress":{"times":0}}]}}"""
         val emptyList = """{"ret":["SUCCESS::ok"],"data":{"model":[]}}"""

@@ -1104,7 +1104,9 @@ class FarmTask : ModelTask() {
 
 
             val todaySkippedTitles = mutableListOf<String>()
+        val todayExtCallbackTitles = mutableListOf<String>()
         val todayDoneTitles = mutableListOf<String>()
+        val farmJumpMode = JumpExecutionMode.fromCode(BaseModel.jumpExecutionMode.value)
 
         for (i in 0 until model.length()) {
 
@@ -1317,7 +1319,9 @@ class FarmTask : ModelTask() {
 
 
         val todaySkippedTitles = mutableListOf<String>()
+        val todayExtCallbackTitles = mutableListOf<String>()
         val todayDoneTitles = mutableListOf<String>()
+        val farmJumpMode = JumpExecutionMode.fromCode(BaseModel.jumpExecutionMode.value)
 
         for (i in 0 until model.length()) {
 
@@ -1370,11 +1374,27 @@ class FarmTask : ModelTask() {
 
 
 
+            val extKey = "farm::ext_callback::5387::$did"
             val rkey = "farm::reject::5387::$did"
+            val itemAndroidApp = assets.optJSONObject("extra")?.optString("androidAppName", "") ?: ""
+            val itemProto = JumpTaskPolicy.classify(taskType, actionType, action, title, itemAndroidApp)
+            val isExtCb = itemProto == JumpProtocol.EXTERNAL_CALLBACK_SWITCH
+
+            if (Status.hasFlagToday(extKey) && JumpTaskPolicy.shouldUseFakeJump(itemProto, farmJumpMode)) {
+                todayExtCallbackTitles.add(title)
+                continue
+            }
 
             if (Status.hasFlagToday(rkey)) {
-                todaySkippedTitles.add(title)
-                continue
+                if (isExtCb) {
+                    if (JumpTaskPolicy.shouldUseFakeJump(itemProto, farmJumpMode)) {
+                        todayExtCallbackTitles.add(title)
+                        continue
+                    }
+                } else {
+                    todaySkippedTitles.add(title)
+                    continue
+                }
             }
 
             if (Status.hasFlagToday("farm::done::5387::$did")) {
@@ -1506,8 +1526,11 @@ class FarmTask : ModelTask() {
 
         }
 
+        if (todayExtCallbackTitles.isNotEmpty()) {
+            logFarm("ℹ️ 农场外部App跳转跳过(${todayExtCallbackTitles.size}项，需对方App端外回调，当前为虚假跳转不切出)：${todayExtCallbackTitles.joinToString("、")}")
+        }
         if (todaySkippedTitles.isNotEmpty()) {
-            logFarm("ℹ️ 农场今日已跳过(${todaySkippedTitles.size}项，已记录受限/需端外回调)：${todaySkippedTitles.joinToString("、")}")
+            logFarm("ℹ️ 农场今日已跳过(${todaySkippedTitles.size}项，服务端来源限制)：${todaySkippedTitles.joinToString("、")}")
         }
         if (todayDoneTitles.isNotEmpty()) {
             logFarm("ℹ️ 农场今日已完成(${todayDoneTitles.size}项，跳过重复执行)：${todayDoneTitles.joinToString("、")}")
@@ -2189,13 +2212,18 @@ class FarmTask : ModelTask() {
                 Status.setFlagToday("farm::done::$sceneId::$did")
                 logFarm("ℹ️ 农场跳转任务[$title] 今日已完成过(幂等确认)")
             } else if (trigResp.contains("REQUEST_SOURCE_REJECT") || trigResp.contains("FROM_FILTER_NOT_HIT") || errorCode == "request_auth_failed" || errorCode == "client_request_forbidden") {
-                Status.setFlagToday(rkey)
-                if (protocol != JumpProtocol.EXTERNAL_CALLBACK_SWITCH && AsacManager.isCredentialFailure(trigResp)) {
-                    AsacManager.reportCredentialFailure(
-                        ApplicationHook.appContext, "farm::jump::$sceneId::$did", "$title ($errorCode)"
-                    )
+                if (protocol == JumpProtocol.EXTERNAL_CALLBACK_SWITCH) {
+                    Status.setFlagToday("farm::ext_callback::$sceneId::$did")
+                    logFarm("ℹ️ 农场外部跳转[$title] 需对方App端外回调（当前虚假跳转不切出），本次跳过")
+                } else {
+                    Status.setFlagToday(rkey)
+                    if (AsacManager.isCredentialFailure(trigResp)) {
+                        AsacManager.reportCredentialFailure(
+                            ApplicationHook.appContext, "farm::jump::$sceneId::$did", "$title ($errorCode)"
+                        )
+                    }
+                    logFarm("ℹ️ 农场跳转任务[$title] 服务端来源限制，今日跳过")
                 }
-                logFarm("ℹ️ 农场跳转任务[$title] 需第三方端外回调或受来源限制，今日跳过")
             } else if (errorCode.contains("reach_upper_limit") || trigResp.contains("REACH_UPPER_LIMIT")) {
                 Status.setFlagToday("farm::done::$sceneId::$did")
                 logFarm("🎯 农场跳转任务[$title] 已达今日上限，按完成处理")

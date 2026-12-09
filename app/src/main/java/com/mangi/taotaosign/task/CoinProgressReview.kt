@@ -41,15 +41,28 @@ internal object CoinProgressReview {
         return primitive.booleanOrNull == true || primitive.contentOrNull.equals("true", ignoreCase = true)
     }
 
+    private fun hasRemainingRounds(progress: JsonObject?): Boolean {
+        if (progress == null || isTrueFlag(progress["reachLimit"] as? JsonPrimitive)) return false
+        val times = (progress["times"] as? JsonPrimitive)?.intOrNull
+        val maxTimes = (progress["maxTimes"] as? JsonPrimitive)?.intOrNull
+        val needTimes = (progress["needTimes"] as? JsonPrimitive)?.intOrNull
+        return (maxTimes != null && maxTimes > 0 && times != null && times < maxTimes) ||
+            (needTimes != null && needTimes > 0)
+    }
+
     private fun progressOf(response: String, deliveryId: String): Result? {
         if (deliveryId.isBlank()) return null
         val models = parseSuccessModels(response) ?: return null
         val item = models.filter { matchesDeliveryId(it, deliveryId) }.singleOrNull() ?: return Result.UNCONFIRMED
-        if (isTrueFlag(item["complete"] as? JsonPrimitive)) return Result.COMPLETE
-        val progress = item["progress"] as? JsonObject ?: return Result.UNCONFIRMED
-        if (isTrueFlag(progress["reachLimit"] as? JsonPrimitive)) return Result.COMPLETE
-        val status = (progress["status"] as? JsonPrimitive)?.contentOrNull?.uppercase(Locale.ROOT)
-        if (status != null && status in COMPLETED_STATUSES) return Result.COMPLETE
+        val progress = item["progress"] as? JsonObject
+        val remaining = hasRemainingRounds(progress)
+        if (progress != null) {
+            if (isTrueFlag(progress["reachLimit"] as? JsonPrimitive)) return Result.COMPLETE
+            if (remaining) return Result.UNCONFIRMED
+            val status = (progress["status"] as? JsonPrimitive)?.contentOrNull?.uppercase(Locale.ROOT)
+            if (status != null && status in COMPLETED_STATUSES) return Result.COMPLETE
+        }
+        if (!remaining && isTrueFlag(item["complete"] as? JsonPrimitive)) return Result.COMPLETE
         return Result.UNCONFIRMED
     }
 
