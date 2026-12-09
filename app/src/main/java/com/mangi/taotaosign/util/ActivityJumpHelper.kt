@@ -334,7 +334,9 @@ object ActivityJumpHelper {
             val appType = if (isSchemeIntent) "客户端App" else "落地页"
             logger("📱 正在通过 Activity 拉起外部$appType...")
             withContext(Dispatchers.Main) {
-                context.startActivity(targetIntent)
+                AutomatedTrafficGuard.runAutomated("real_jump") {
+                    context.startActivity(targetIntent)
+                }
             }
 
             // 外部应用前台停留模拟
@@ -347,7 +349,9 @@ object ActivityJumpHelper {
             if (bringBackIntent != null) {
                 logger("🔙 外部停留完成，自动将淘宝切回前台恢复自动化...")
                 withContext(Dispatchers.Main) {
-                    context.startActivity(bringBackIntent)
+                    AutomatedTrafficGuard.runAutomated("real_jump") {
+                        context.startActivity(bringBackIntent)
+                    }
                 }
             }
             delay(1500L) // 等待页面生命周期恢复并触发 onResume

@@ -74,7 +74,8 @@ class JumpTaskPolicyTest {
             listOf("system_task_open", "SYSTEM_SWITCH", "cainiao://startapp/web", "去菜鸟裹酱每天领PS5", ""),
             listOf("task_open", "SYSTEM_SWITCH", "baiduboxapp://v1/easybrowse", "去百度App领现金", "com.baidu.searchbox"),
             listOf("system_task_open", "SYSTEM_SWITCH", "com.greenpoint://android.mc10086.activity", "去中国移动抽百元话费", ""),
-            listOf("system_task_open", "SYSTEM_SWITCH", "dianping://picassobox", "去大众点评领现金红包", "")
+            listOf("system_task_open", "SYSTEM_SWITCH", "dianping://picassobox", "去大众点评领现金红包", ""),
+            listOf("task_browse", "ALIPAY_SWITCH", "alipays://platformapi/startapp?appId=68687599", "逛逛支付宝芭芭农场", "")
         )
         externalCases.forEach { (type, actionType, action, title, appName) ->
             assertEquals(
@@ -126,16 +127,14 @@ class JumpTaskPolicyTest {
         assertTrue(JumpTaskPolicy.shouldUseFakeJump(JumpProtocol.INSTANT_CLICK_JUMP, JumpExecutionMode.ALL_REAL))
         assertFalse(JumpTaskPolicy.isDefaultFakeMode(JumpExecutionMode.ALL_REAL.code))
         assertTrue(JumpTaskPolicy.isDefaultFakeMode(JumpExecutionMode.SMART_FAKE.code))
+        assertEquals(JumpExecutionMode.HYBRID_CALLBACK_REAL, JumpExecutionMode.fromCode(null))
     }
 
     @Test
-    fun requiresStartTriggerOnlyForImmersiveBrowse() {
-        assertTrue(JumpTaskPolicy.requiresStartTrigger(JumpProtocol.IMMERSIVE_BROWSE))
-        assertFalse(JumpTaskPolicy.requiresStartTrigger(JumpProtocol.WANGZHUAN_VIDEO))
-        assertFalse(JumpTaskPolicy.requiresStartTrigger(JumpProtocol.INSTANT_CLICK_JUMP))
-        assertFalse(JumpTaskPolicy.requiresStartTrigger(JumpProtocol.XIANYU_LANDING_JUMP))
-        assertFalse(JumpTaskPolicy.requiresStartTrigger(JumpProtocol.ECOSYSTEM_FAKEABLE_JUMP))
-        assertFalse(JumpTaskPolicy.requiresStartTrigger(JumpProtocol.EXTERNAL_CALLBACK_SWITCH))
+    fun requiresStartTriggerDisabledForAllProtocols() {
+        JumpProtocol.entries.forEach { proto ->
+            assertFalse(JumpTaskPolicy.requiresStartTrigger(proto))
+        }
     }
 
     @Test

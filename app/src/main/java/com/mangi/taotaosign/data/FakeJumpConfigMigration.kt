@@ -1,5 +1,6 @@
 package com.mangi.taotaosign.data
 
+import com.mangi.taotaosign.util.JumpExecutionMode
 import java.io.File
 
 /**
@@ -8,6 +9,7 @@ import java.io.File
  */
 object FakeJumpConfigMigration {
     const val MARKER_NAME = ".fake_jump_defaults_v1"
+    const val MARKER_HYBRID_V2 = ".jump_mode_hybrid_v2"
 
     @JvmStatic
     fun applyOnceIfNeeded(
@@ -18,6 +20,43 @@ object FakeJumpConfigMigration {
         val marker = File(configDir, MARKER_NAME)
         if (marker.exists()) return false
         enableDefaults()
+        val persisted = try {
+            persistConfig()
+        } catch (_: Throwable) {
+            false
+        }
+        if (persisted) {
+            try {
+                if (!configDir.exists()) configDir.mkdirs()
+                marker.writeText("migratedAt=${System.currentTimeMillis()}\n", Charsets.UTF_8)
+            } catch (_: Throwable) {
+                return false
+            }
+        }
+        return persisted
+    }
+
+    @JvmStatic
+    fun applyHybridDefaultIfNeeded(
+        configDir: File,
+        currentModeCode: Int?,
+        setHybridDefault: () -> Unit,
+        persistConfig: () -> Boolean
+    ): Boolean {
+        val marker = File(configDir, MARKER_HYBRID_V2)
+        if (marker.exists()) return false
+
+        val needsUpgrade = currentModeCode == null || currentModeCode == JumpExecutionMode.SMART_FAKE.code
+        if (!needsUpgrade) {
+            try {
+                if (!configDir.exists()) configDir.mkdirs()
+                marker.writeText("skippedAt=${System.currentTimeMillis()} mode=$currentModeCode\n", Charsets.UTF_8)
+            } catch (_: Throwable) {
+            }
+            return false
+        }
+
+        setHybridDefault()
         val persisted = try {
             persistConfig()
         } catch (_: Throwable) {

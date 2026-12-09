@@ -61,6 +61,7 @@ internal object SelectedActivityTask {
         if (listOf("share", "game", "goofish.com", "render.alipay.com").any { action.contains(it, ignoreCase = true) }) return null
         if ((assets["extra"] as? JsonObject)?.value("androidAppName")?.isNotBlank() == true) return null
         if (title.contains("签到") || title.contains("礼包") || title.contains("领奖") || mode.equals("LINKED", true)) return null
+        if (TaskAdmissionPolicy.isGameTask(type, actionType, action, title, desc)) return null
         if (InteractiveTaskFilter.isInteractiveTask(type, actionType, action, title, desc, mode) ||
             TradeTaskFilter.isTradeTask(type, actionType, action, title, desc, mode)) return null
         val identity = D11TaskIdentity.fingerprint(raw) ?: return null
@@ -105,11 +106,9 @@ internal object SelectedActivityTask {
             mode.equals("PURCHASE", true)) return null
         if (type.contains("exchange", true) || actionType.contains("EXCHANGE", true) ||
             title.contains("换能量") || title.contains("积分换")) return null
-        if (type.contains("share", true) || actionType.contains("SHARE", true) || action.contains("share", true) ||
+        if (type.contains("share", true) || actionType.contains("SHARE", true) ||
             title.contains("助力") || title.contains("拉人") || title.contains("邀请")) return null
-        if (type.contains("customize", true) || actionType.contains("NPC", true) || actionType.contains("GAME", true) ||
-            action.contains("game", true) || title.contains("游戏") || title.contains("玩一玩") ||
-            title.contains("修仙") || title.contains("打卡领手机")) return null
+        if (TaskAdmissionPolicy.isGameTask(type, actionType, action, title, desc)) return null
         if (InteractiveTaskFilter.isInteractiveTask(type, actionType, action, title, desc, mode)) return null
 
         val isExternalTitle = listOf("快手", "美团", "头条", "趣头条", "菜鸟", "百度", "闲鱼", "支付宝", "蚂蚁庄园")

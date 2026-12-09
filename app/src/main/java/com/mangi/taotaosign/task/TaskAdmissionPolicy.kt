@@ -49,6 +49,31 @@ internal object TaskAdmissionPolicy {
         "快手", "美团", "头条", "趣头条", "菜鸟", "百度", "闲鱼", "支付宝", "蚂蚁庄园"
     )
 
+    private val GAME_TITLE_KEYWORDS = listOf(
+        "游戏", "玩一玩", "玩玩", "修仙", "打卡领手机",
+        "斗地主", "消消乐", "麻将", "扑克", "捕鱼", "棋牌",
+        "养小羊", "养羊", "养鸡", "养鱼", "养猪",
+        "三国", "疯狂水世界", "合成大", "闯关",
+        "贪吃蛇", "俄罗斯方块", "跳一跳", "连连看", "连连消",
+        "找茬", "塔防", "打地鼠", "切水果", "割草",
+        "玩一局", "玩一把"
+    )
+
+    internal fun isGameTask(
+        taskType: String,
+        actionType: String,
+        action: String,
+        title: String,
+        desc: String = ""
+    ): Boolean {
+        val hasGameActionParam = action.contains("game", true) && !action.contains("bizCode=wangzhuan", true)
+        return taskType.contains("customize", true) ||
+            actionType.contains("NPC", true) ||
+            actionType.contains("GAME", true) ||
+            hasGameActionParam ||
+            GAME_TITLE_KEYWORDS.any { title.contains(it) }
+    }
+
     fun evaluate(d: Descriptor, s: Switches): Decision {
         // 1. 交易/下单类（硬拦截）
         if (TradeTaskFilter.isTradeTask(
@@ -83,7 +108,6 @@ internal object TaskAdmissionPolicy {
         // 3. 分享助力类
         val isShare = d.taskType.contains("share", true) ||
             d.actionType.contains("SHARE", true) ||
-            d.action.contains("share", true) ||
             d.title.contains("助力") ||
             d.title.contains("拉人") ||
             d.title.contains("邀请")
@@ -96,6 +120,8 @@ internal object TaskAdmissionPolicy {
         val isExternalApp = EXTERNAL_SCHEMES.any { d.action.startsWith(it, ignoreCase = true) } ||
             d.action.contains("goofish.com", ignoreCase = true) ||
             d.androidAppName.isNotEmpty() ||
+            d.actionType.equals("ALIPAY_SWITCH", ignoreCase = true) ||
+            d.actionType.equals("SYSTEM_SWITCH", ignoreCase = true) ||
             EXTERNAL_TITLE_KEYWORDS.any { d.title.contains(it) }
         if (isExternalApp) {
             return if (s.allowExternalApp) Decision(Verdict.ALLOW, "外部App跳转类")
@@ -103,15 +129,7 @@ internal object TaskAdmissionPolicy {
         }
 
         // 5. 游戏互动类
-        val isGame = d.taskType.contains("customize", true) ||
-            d.actionType.contains("NPC", true) ||
-            d.actionType.contains("GAME", true) ||
-            d.action.contains("game", true) ||
-            d.title.contains("游戏") ||
-            d.title.contains("玩一玩") ||
-            d.title.contains("修仙") ||
-            d.title.contains("打卡领手机")
-        if (isGame) {
+        if (isGameTask(d.taskType, d.actionType, d.action, d.title, d.desc)) {
             return if (s.allowGame) Decision(Verdict.ALLOW, "游戏互动类")
             else Decision(Verdict.SKIP_FILTERED, "游戏互动类，已由设置关闭")
         }

@@ -1023,6 +1023,7 @@ class CoinTask : ModelTask() {
                     }
 
                     // 3. 停留与浏览心跳
+                    val useFakeJump = JumpTaskPolicy.shouldUseFakeJump(protocol, jumpMode)
                     if (isThirdPartyApp) {
                         val landingUrl = initialParams.optString("landingUrl", "")
                             .ifEmpty { initialParams.optJSONObject("extra")?.optString("landingUrl", "") ?: "" }
@@ -1031,36 +1032,48 @@ class CoinTask : ModelTask() {
                             resolvedAction = action,
                             landingUrl = landingUrl,
                             stayDurationMs = 4500L,
-                            fakeJump = JumpTaskPolicy.shouldUseFakeJump(protocol, jumpMode),
+                            fakeJump = useFakeJump,
                             board = "coin",
                             taskTitle = title
                         ) { logCoin(it) }
                         if (!jumped) {
+                            if (!useFakeJump && isExternalCallback) {
+                                Status.setFlagToday("coin::reject::$id")
+                                logCoin("ℹ️ 淘金币跳转任务[$title] 未安装目标App且无可用落地页，今日跳过")
+                                break
+                            }
                             logCoin("淘金币跳转任务[$title] 页面停留模拟中 (5.2秒)...")
                             delay(5200L)
                         } else {
-                            try {
-                                if (!sessionValid()) { logCoinFailure("淘宝账号已变化，停止复查"); break }
-                                val checkResp = RequestManager.requestString("mtop.taobao.pentaprism.scene.queryItem", qItemReq.toString(), version = "1.0", needEcode = true)
-                                val checkData = JSONObject(checkResp).optJSONObject("data")
-                                val checkModel = queryItemModel(checkData, deliveryId)
-                                val checkProg = checkModel?.optJSONObject("progress")
-                                val checkComplete = checkModel?.optBoolean("complete", false) == true ||
-                                        checkProg?.optString("status") == "CURRENT_COMPLETE" ||
-                                        checkProg?.optBoolean("reachLimit", false) == true
-                                if (checkComplete) {
-                                    logCoin("✅ 淘金币任务[$title] 外部跳转已由服务端确认完成，$ACTUAL_CREDIT_NOTICE")
-                                    Status.setFlagToday("coin::done::$id")
-                                    onTaskProgressed?.invoke()
-                                    break
-                                }
-                            } catch (_: Throwable) {}
+                            var confirmedByCallback = false
+                            val checkAttempts = if (!useFakeJump) 2 else 1
+                            for (attempt in 0 until checkAttempts) {
+                                if (attempt > 0) delay(1500L)
+                                try {
+                                    if (!sessionValid()) { logCoinFailure("淘宝账号已变化，停止复查"); break }
+                                    val checkResp = RequestManager.requestString("mtop.taobao.pentaprism.scene.queryItem", qItemReq.toString(), version = "1.0", needEcode = true)
+                                    val checkData = JSONObject(checkResp).optJSONObject("data")
+                                    val checkModel = queryItemModel(checkData, deliveryId)
+                                    val checkProg = checkModel?.optJSONObject("progress")
+                                    val checkComplete = checkModel?.optBoolean("complete", false) == true ||
+                                            checkProg?.optString("status") == "CURRENT_COMPLETE" ||
+                                            checkProg?.optBoolean("reachLimit", false) == true
+                                    if (checkComplete) {
+                                        logCoin("✅ 淘金币任务[$title] 外部跳转已由服务端确认完成，$ACTUAL_CREDIT_NOTICE")
+                                        Status.setFlagToday("coin::done::$id")
+                                        onTaskProgressed?.invoke()
+                                        confirmedByCallback = true
+                                        break
+                                    }
+                                } catch (_: Throwable) {}
+                            }
+                            if (confirmedByCallback || !sessionValid()) break
                         }
                     } else if (taskType == "system_task_sign") {
                         logCoin("淘金币每日来访任务[$title] 页面停留模拟中 (${configuredStaySec}秒)...")
                         delay(configuredStaySec * 1000L)
                     } else if (isJump) {
-                        if (JumpTaskPolicy.shouldUseFakeJump(protocol, jumpMode) && FakeJumpCoordinator.isDispatchableExternalScheme(action)) {
+                        if (useFakeJump && FakeJumpCoordinator.isDispatchableExternalScheme(action)) {
                             ActivityJumpHelper.simulateFakeJump(
                                 resolvedAction = action,
                                 stayDurationMs = 5200L,
@@ -1172,6 +1185,9 @@ class CoinTask : ModelTask() {
                 }
                 if (isSucc) {
                     AsacManager.reportCredentialSuccess()
+                    var reviewedModel: JSONObject? = try {
+                        queryItemModel(JSONObject(lastTriggerResp).optJSONObject("data"), deliveryId)
+                    } catch (_: Throwable) { null }
                     var review = CoinProgressReview.classify(lastTriggerResp, deliveryId, beforeProgress)
                     if (review == CoinProgressReview.Result.UNCONFIRMED) {
                         if (!sessionValid()) { logCoinFailure("淘宝账号已变化，保留待核实记录"); break }
@@ -1185,6 +1201,9 @@ class CoinTask : ModelTask() {
                             if (originQueryId.isNotEmpty()) put("originQueryId", originQueryId)
                         }
                         val itemReviewResp = RequestManager.requestString("mtop.taobao.pentaprism.scene.queryItem", itemReviewReq.toString(), version = "1.0", needEcode = true)
+                        try {
+                            queryItemModel(JSONObject(itemReviewResp).optJSONObject("data"), deliveryId)?.let { reviewedModel = it }
+                        } catch (_: Throwable) {}
                         review = CoinProgressReview.classify(itemReviewResp, deliveryId, beforeProgress)
                     }
                     if (review == CoinProgressReview.Result.UNCONFIRMED) {
@@ -1195,6 +1214,9 @@ class CoinTask : ModelTask() {
                         if (!sessionValid()) { logCoinFailure("淘宝账号已变化，保留待核实记录"); break }
                         val reviewResp = RequestManager.requestString("mtop.taobao.pentaprism.scene.query", reviewReq.toString(), version = "1.0", needEcode = true)
                         if (!sessionValid()) { logCoinFailure("淘宝账号已变化，保留待核实记录"); break }
+                        try {
+                            queryItemModel(JSONObject(reviewResp).optJSONObject("data"), deliveryId)?.let { reviewedModel = it }
+                        } catch (_: Throwable) {}
                         review = CoinProgressReview.classifyWithListRemoval(reviewResp, deliveryId, beforeProgress, maxTimes)
                     }
                     val evidenceSaved = SettlementEvidenceStore.recordForActiveRun(
@@ -1203,11 +1225,21 @@ class CoinTask : ModelTask() {
                         ApplicationHook.classLoader?.let { com.mangi.taotaosign.hook.AccountProbe.consistentUser(it) }
                     }
                     if (!evidenceSaved) logCoin("⚠️ 结算证据未保存，到账与历史状态请在淘宝明细核对")
+                    val readyAwardModel = reviewedModel?.takeIf { m ->
+                        val st = m.optString("status", "")
+                        val auto = m.optBoolean("autoAward", false) ||
+                            m.optJSONObject("taskParams")?.optBoolean("autoAward", false) == true ||
+                            m.optJSONObject("taskParams")?.optString("autoAward", "") == "true"
+                        !auto && (st == "CAN_AWARD" || st == "WAIT_AWARD")
+                    }
                     when (review) {
                         CoinProgressReview.Result.COMPLETE -> {
                             Status.setFlagToday("coin::done::$id")
                             if (pendingJournal.resolveForActiveRun(pendingAccount, "coin", sceneId, deliveryId)) Status.removeFlagToday(pendingKey)
                             else logCoinFailure("任务[$title] 已复查但待核实记录无法解除")
+                            if (readyAwardModel != null && coinAward.value) {
+                                doAward(readyAwardModel)
+                            }
                             logCoin("🎯 淘金币任务[$title] 服务端复查确认已达上限；奖励到账尚未确认")
                             onTaskProgressed?.invoke()
                             break
@@ -1219,6 +1251,9 @@ class CoinTask : ModelTask() {
                                 break
                             }
                             Status.removeFlagToday(pendingKey)
+                            if (readyAwardModel != null && coinAward.value) {
+                                doAward(readyAwardModel)
+                            }
                             logCoin("✅ 淘金币任务[$title] 服务端复查确认进度增加；奖励到账尚未确认")
                             onTaskProgressed?.invoke()
                         }
@@ -1241,7 +1276,7 @@ class CoinTask : ModelTask() {
                 } else if (isRej) {
                     Status.setFlagToday("reject::$id")
                     Status.setFlagToday("coin::reject::$id")
-                    if (settleSourceLimit && isJump) {
+                    if ((settleSourceLimit && isJump) || isExternalCallback) {
                         if (pendingJournal.resolveForActiveRun(pendingAccount, "coin", sceneId, deliveryId)) {
                             Status.removeFlagToday(pendingKey)
                         }

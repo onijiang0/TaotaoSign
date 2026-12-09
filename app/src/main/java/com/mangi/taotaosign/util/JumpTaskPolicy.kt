@@ -7,15 +7,15 @@ import java.net.URLDecoder
 import java.util.Locale
 
 enum class JumpExecutionMode(val code: Int, val label: String) {
-    SMART_FAKE(0, "智能虚假跳转（默认·前台不切出）"),
+    SMART_FAKE(0, "全部虚假跳转（前台不切出）"),
     FAKE_ONLY_SKIP_CALLBACK(1, "仅伪装可完成项（跳过强回调App）"),
-    HYBRID_CALLBACK_REAL(2, "混合模式（强回调才拉起外部App）"),
+    HYBRID_CALLBACK_REAL(2, "混合模式（默认·强回调拉起外部App）"),
     ALL_REAL(3, "全部真实跳转");
 
     companion object {
         val labels: Array<String?> = entries.map { it.label }.toTypedArray()
 
-        fun fromCode(code: Int?): JumpExecutionMode = entries.firstOrNull { it.code == code } ?: SMART_FAKE
+        fun fromCode(code: Int?): JumpExecutionMode = entries.firstOrNull { it.code == code } ?: HYBRID_CALLBACK_REAL
     }
 }
 
@@ -98,6 +98,7 @@ object JumpTaskPolicy {
         val isExternalCallback = EXTERNAL_CALLBACK_SCHEMES.any { normAction.startsWith(it, ignoreCase = true) } ||
             androidAppName.isNotBlank() ||
             EXTERNAL_CALLBACK_TITLES.any { normTitle.contains(it) } ||
+            normActionType.equals("ALIPAY_SWITCH", ignoreCase = true) ||
             normActionType.equals("SYSTEM_SWITCH", ignoreCase = true)
         if (isExternalCallback) {
             return JumpProtocol.EXTERNAL_CALLBACK_SWITCH
@@ -134,7 +135,7 @@ object JumpTaskPolicy {
                 protocol == JumpProtocol.INSTANT_CLICK_JUMP
     }
 
-    fun requiresStartTrigger(protocol: JumpProtocol): Boolean = protocol == JumpProtocol.IMMERSIVE_BROWSE
+    fun requiresStartTrigger(protocol: JumpProtocol): Boolean = false
 
     fun isDefaultFakeMode(modeCode: Int?): Boolean = JumpExecutionMode.fromCode(modeCode) != JumpExecutionMode.ALL_REAL
 

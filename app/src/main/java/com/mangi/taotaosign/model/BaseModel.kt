@@ -150,9 +150,9 @@ class BaseModel : Model() {
         val jumpExecutionMode: ChoiceModelField = ChoiceModelField(
             "jump_execution_mode",
             "跳转任务执行策略",
-            JumpExecutionMode.SMART_FAKE.code,
+            JumpExecutionMode.HYBRID_CALLBACK_REAL.code,
             JumpExecutionMode.labels,
-            "智能虚假跳转：默认不切前台并伪装所有可完成链路；仅伪装可完成项：跳过需第三方App回调的任务减少拒收；混合模式：仅支付宝/快手等强回调任务拉起外部App后自动切回。"
+            "混合模式（默认）：特价版/微博/端内跳转/网赚视频等保持静默虚假跳转，支付宝/快手/美团/头条等强回调外部App短暂拉起后自动切回淘宝；全部虚假跳转：全程前台不切出；仅伪装可完成项：直接跳过强回调App。"
         )
 
         @Getter
