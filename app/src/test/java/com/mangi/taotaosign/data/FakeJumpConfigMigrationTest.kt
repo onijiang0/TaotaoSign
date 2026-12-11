@@ -196,6 +196,58 @@ class FakeJumpConfigMigrationTest {
         assertTrue(File(explicitDir3, FakeJumpConfigMigration.MARKER_SMART_FAKE_V3).exists())
     }
 
+    @Test
+    fun antiRiskV4MigrationRunsOnceSetsSafeDefaultsAndRespectsLaterEdits() {
+        val dir = File(tempFolder.root, "anti_risk_v4").apply { mkdirs() }
+        var mode = 0
+        var externalEnabled = true
+        var cloudsailEnabled = true
+        var quickReturnEnabled = true
+        var persistCount = 0
+
+        val migrated = FakeJumpConfigMigration.applyAntiRiskDefaultsIfNeeded(
+            configDir = dir,
+            currentModeCode = mode,
+            applySafeDefaults = {
+                if (mode == 0 || mode == 2) mode = 1
+                externalEnabled = false
+                cloudsailEnabled = false
+                quickReturnEnabled = false
+            },
+            persistConfig = {
+                persistCount++
+                true
+            }
+        )
+        assertTrue(migrated)
+        org.junit.Assert.assertEquals(1, mode)
+        assertFalse(externalEnabled)
+        assertFalse(cloudsailEnabled)
+        assertFalse(quickReturnEnabled)
+        assertEqualsOne(persistCount)
+        assertTrue(File(dir, FakeJumpConfigMigration.MARKER_ANTI_RISK_V4).exists())
+
+        // 用户后续主动重新开启时，不再被二次迁移覆盖
+        mode = 0
+        externalEnabled = true
+        val second = FakeJumpConfigMigration.applyAntiRiskDefaultsIfNeeded(
+            configDir = dir,
+            currentModeCode = mode,
+            applySafeDefaults = {
+                mode = 1
+                externalEnabled = false
+            },
+            persistConfig = {
+                persistCount++
+                true
+            }
+        )
+        assertFalse(second)
+        org.junit.Assert.assertEquals(0, mode)
+        assertTrue(externalEnabled)
+        assertEqualsOne(persistCount)
+    }
+
     private fun assertEqualsOne(actual: Int) {
         org.junit.Assert.assertEquals(1, actual)
     }

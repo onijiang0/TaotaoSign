@@ -361,27 +361,19 @@ public class Config {
             }
         }
         INSTANCE.syncToModels();
-        FakeJumpConfigMigration.applyOnceIfNeeded(
+        Integer currentJumpMode = com.mangi.taotaosign.model.BaseModel.Companion.getJumpExecutionMode().getValue();
+        FakeJumpConfigMigration.applyAntiRiskDefaultsIfNeeded(
                 Files.CONFIG_DIR,
+                currentJumpMode,
                 () -> {
-                    com.mangi.taotaosign.model.BaseModel.Companion.getJumpExecutionMode().setObjectValue(0);
-                    com.mangi.taotaosign.model.BaseModel.Companion.getFakeExternalJump().setObjectValue(Boolean.TRUE);
-                    com.mangi.taotaosign.task.CoinTask.Companion.getBrowseTaskExternal().setObjectValue(Boolean.TRUE);
-                    com.mangi.taotaosign.task.FarmTask.Companion.getFarmTaskExternal().setObjectValue(Boolean.TRUE);
-                    com.mangi.taotaosign.task.D11Task.Companion.getD11TaskExternal().setObjectValue(Boolean.TRUE);
-                    return kotlin.Unit.INSTANCE;
-                },
-                () -> Boolean.TRUE.equals(save(userId, true))
-        );
-        FakeJumpConfigMigration.applySmartFakeDefaultIfNeeded(
-                Files.CONFIG_DIR,
-                com.mangi.taotaosign.model.BaseModel.Companion.getJumpExecutionMode().getValue(),
-                () -> {
-                    com.mangi.taotaosign.model.BaseModel.Companion.getJumpExecutionMode().setObjectValue(0);
-                    com.mangi.taotaosign.model.BaseModel.Companion.getFakeExternalJump().setObjectValue(Boolean.TRUE);
-                    com.mangi.taotaosign.task.CoinTask.Companion.getBrowseTaskExternal().setObjectValue(Boolean.TRUE);
-                    com.mangi.taotaosign.task.FarmTask.Companion.getFarmTaskExternal().setObjectValue(Boolean.TRUE);
-                    com.mangi.taotaosign.task.D11Task.Companion.getD11TaskExternal().setObjectValue(Boolean.TRUE);
+                    if (currentJumpMode == null || currentJumpMode == 0 || currentJumpMode == 2) {
+                        com.mangi.taotaosign.model.BaseModel.Companion.getJumpExecutionMode().setObjectValue(1);
+                    }
+                    com.mangi.taotaosign.model.BaseModel.Companion.getExternalCallbackQuickReturn().setObjectValue(Boolean.FALSE);
+                    com.mangi.taotaosign.task.CoinTask.Companion.getBrowseTaskExternal().setObjectValue(Boolean.FALSE);
+                    com.mangi.taotaosign.task.CoinTask.Companion.getBrowseCloudsailAd().setObjectValue(Boolean.FALSE);
+                    com.mangi.taotaosign.task.FarmTask.Companion.getFarmTaskExternal().setObjectValue(Boolean.FALSE);
+                    com.mangi.taotaosign.task.D11Task.Companion.getD11TaskExternal().setObjectValue(Boolean.FALSE);
                     return kotlin.Unit.INSTANCE;
                 },
                 () -> Boolean.TRUE.equals(save(userId, true))

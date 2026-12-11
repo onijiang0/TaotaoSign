@@ -72,13 +72,13 @@ object ActivityJumpHelper {
     }
 
     /**
-     * 虚假跳转：触发可被拦截的进程内跳转信号（或安全降级为纯停留模拟），
+     * 虚假跳转：零侵入静默协议停留模拟（不触发 Activity/Instrumentation Hook 拦截），
      * 全程保持淘宝在前台不切出，绝不真正拉起外部 Activity，并将结果落盘至 fake_jump.log。
      */
     suspend fun simulateFakeJump(
         resolvedAction: String,
         landingUrl: String = "",
-        stayDurationMs: Long = 4500L,
+        stayDurationMs: Long = 6000L,
         board: String = "unknown",
         taskTitle: String = "",
         source: String = "TASK",
@@ -86,42 +86,11 @@ object ActivityJumpHelper {
     ): Boolean {
         val targetLabel = FakeJumpCoordinator.describeTarget(resolvedAction, landingUrl)
         val stayText = DurationFormatter.format(stayDurationMs)
-        val hookInstalled = FakeJumpCoordinator.isHookInstalled()
         val currentAct = ApplicationHook.topActivity?.get()
         val fgBefore = currentAct?.javaClass?.simpleName ?: "NONE"
         val startedElapsed = SystemClock.elapsedRealtime()
-        val canDispatchIntercepted = hookInstalled &&
-            currentAct != null &&
-            !currentAct.isFinishing &&
-            !currentAct.isDestroyed &&
-            FakeJumpCoordinator.isDispatchableExternalScheme(resolvedAction)
 
-        var intercepted = false
-        if (canDispatchIntercepted) {
-            val targetAct = currentAct!!
-            withContext(Dispatchers.Main) {
-                AutomatedTrafficGuard.runAutomated("fake_jump") {
-                    val token = FakeJumpCoordinator.arm(resolvedAction)
-                    try {
-                        val fakeIntent = Intent(Intent.ACTION_VIEW, Uri.parse(resolvedAction)).apply {
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            putExtra(FakeJumpCoordinator.EXTRA_FAKE_JUMP_TOKEN, token)
-                        }
-                        targetAct.startActivity(fakeIntent)
-                    } catch (_: Throwable) {
-                    } finally {
-                        intercepted = FakeJumpCoordinator.wasIntercepted(token)
-                        FakeJumpCoordinator.disarm(token)
-                    }
-                }
-            }
-        }
-
-        if (intercepted) {
-            logger("🎭 虚假跳转已触发（目标: $targetLabel，前台保持不变，停留 $stayText）...")
-        } else {
-            logger("🎭 虚假跳转模拟中（目标: $targetLabel，前台保持不变，停留 $stayText）...")
-        }
+        logger("🎭 静默伪装模拟中（目标: $targetLabel，零侵入不切出前台，停留 $stayText）...")
 
         delay(stayDurationMs)
 
@@ -129,12 +98,12 @@ object ActivityJumpHelper {
         val pausedDuringJump = ApplicationHook.lastActivityPausedAtMs > startedElapsed
         val record = FakeJumpAuditRecord(
             source = source,
-            mode = if (intercepted) "FAKE_INTERCEPTED" else "FAKE_SILENT",
+            mode = "FAKE_SILENT",
             board = board,
             taskTitle = taskTitle.ifBlank { targetLabel },
             target = targetLabel,
-            hookInstalled = hookInstalled,
-            intercepted = intercepted,
+            hookInstalled = false,
+            intercepted = false,
             pausedDuringJump = pausedDuringJump,
             fgBefore = fgBefore,
             fgAfter = fgAfter,
@@ -144,9 +113,9 @@ object ActivityJumpHelper {
         runCatching { FakeJumpAuditStore.append(record) }
 
         if (!pausedDuringJump) {
-            logger("🎭 虚假跳转停留完成（前台未切出：$fgAfter，已落盘 fake_jump.log），继续服务端查验与结算")
+            logger("🎭 静默伪装停留完成（零侵入不触发Activity拦截，前台未切出：$fgAfter，已落盘 fake_jump.log）")
         } else {
-            logger("⚠️ 虚假跳转停留完成，但期间检测到前台页面暂停（$fgBefore -> $fgAfter，已落盘 fake_jump.log），请核查")
+            logger("⚠️ 静默伪装停留完成，但期间检测到前台页面暂停（$fgBefore -> $fgAfter，已落盘 fake_jump.log），请核查")
         }
         return true
     }
@@ -169,8 +138,8 @@ object ActivityJumpHelper {
             board = board,
             taskTitle = taskTitle,
             target = target,
-            hookInstalled = FakeJumpCoordinator.isHookInstalled(),
-            intercepted = true,
+            hookInstalled = false,
+            intercepted = false,
             pausedDuringJump = false,
             fgBefore = fg,
             fgAfter = fg,
@@ -181,7 +150,7 @@ object ActivityJumpHelper {
     }
 
     /**
-     * 虚假跳转专项自检：在宿主淘宝进程内执行一次完整的虚假跳转验证，检查拦截链路与前台保持情况，并落盘记录。
+     * 虚假跳转专项自检：在宿主淘宝进程内执行零侵入静默停留验证，检查前台保持情况，并落盘记录。
      */
     suspend fun runFakeJumpSelfTest(
         targetUri: String = "alipays://platformapi/startapp?appId=20000067",
@@ -194,50 +163,24 @@ object ActivityJumpHelper {
         }
 
         val targetLabel = FakeJumpCoordinator.describeTarget(targetUri, "")
-        val hookInstalled = FakeJumpCoordinator.isHookInstalled()
         val strategyMode = JumpExecutionMode.fromCode(BaseModel.jumpExecutionMode.value)
         val currentAct = ApplicationHook.topActivity?.get()
         val fgBefore = currentAct?.javaClass?.simpleName ?: "NONE"
         val startedElapsed = SystemClock.elapsedRealtime()
-        val canDispatchIntercepted = hookInstalled &&
-            currentAct != null &&
-            !currentAct.isFinishing &&
-            !currentAct.isDestroyed
-
-        var intercepted = false
-        if (canDispatchIntercepted) {
-            val targetAct = currentAct!!
-            withContext(Dispatchers.Main) {
-                AutomatedTrafficGuard.runAutomated("fake_jump_test") {
-                    val token = FakeJumpCoordinator.arm(targetUri)
-                    try {
-                        val fakeIntent = Intent(Intent.ACTION_VIEW, Uri.parse(targetUri)).apply {
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            putExtra(FakeJumpCoordinator.EXTRA_FAKE_JUMP_TOKEN, token)
-                        }
-                        targetAct.startActivity(fakeIntent)
-                    } catch (_: Throwable) {
-                    } finally {
-                        intercepted = FakeJumpCoordinator.wasIntercepted(token)
-                        FakeJumpCoordinator.disarm(token)
-                    }
-                }
-            }
-        }
 
         delay(stayDurationMs)
 
         val fgAfter = ApplicationHook.topActivity?.get()?.javaClass?.simpleName ?: "NONE"
         val pausedDuringJump = ApplicationHook.lastActivityPausedAtMs > startedElapsed
-        val ok = !pausedDuringJump && (intercepted || fgBefore == "NONE")
+        val ok = !pausedDuringJump
         val record = FakeJumpAuditRecord(
             source = "SELF_TEST",
-            mode = if (intercepted) "FAKE_INTERCEPTED" else "FAKE_SILENT",
+            mode = "FAKE_SILENT",
             board = "test",
             taskTitle = "虚假跳转专项测试",
             target = targetLabel,
-            hookInstalled = hookInstalled,
-            intercepted = intercepted,
+            hookInstalled = false,
+            intercepted = false,
             pausedDuringJump = pausedDuringJump,
             fgBefore = fgBefore,
             fgAfter = fgAfter,
@@ -245,23 +188,17 @@ object ActivityJumpHelper {
             outcome = if (ok) "PASS" else "CHECK"
         )
         val auditLine = runCatching { FakeJumpAuditStore.append(record) }.getOrDefault("")
-        val hookText = if (hookInstalled) "已挂载" else "未挂载"
-        val interceptText = when {
-            intercepted -> "已成功拦截（未拉起外部应用）"
-            fgBefore == "NONE" -> "淘宝不在前台，已静默模拟（打开淘宝页面再测可验证拦截链路）"
-            else -> "未触发拦截，已走静默模拟"
-        }
         val fgNote = if (pausedDuringJump) "期间检测到 Activity onPause（可能发生切换）" else "期间未发生切换"
-        val header = if (ok) "✅ 虚假跳转测试通过（前台未切出）" else "⚠️ 虚假跳转测试完成（请核对状态）"
+        val header = if (ok) "✅ 虚假跳转测试通过（零侵入静默模式·前台未切出）" else "⚠️ 虚假跳转测试完成（请核对状态）"
         val summary = buildString {
             appendLine(header)
             appendLine("目标 Scheme：$targetLabel")
-            appendLine("Hook 状态：$hookText | 拦截结果：$interceptText")
+            appendLine("执行模式：零侵入纯协议静默（已移除高危 Instrumentation/Activity 拦截，避免触发风控）")
             appendLine("前台页面：$fgBefore -> $fgAfter（$fgNote）")
             appendLine("跳转执行策略：${strategyMode.label}")
             append("落盘记录：fake_jump.log（已写入）")
         }
-        Log.record("FakeJumpTest", "$header | target=$targetLabel | hook=$hookInstalled | intercepted=$intercepted | fg=$fgBefore->$fgAfter")
+        Log.record("FakeJumpTest", "$header | target=$targetLabel | mode=FAKE_SILENT | fg=$fgBefore->$fgAfter")
         return FakeJumpSelfTestResult(ok = ok, summary = summary, auditLine = auditLine)
     }
 

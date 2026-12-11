@@ -11,6 +11,7 @@ object FakeJumpConfigMigration {
     const val MARKER_NAME = ".fake_jump_defaults_v1"
     const val MARKER_HYBRID_V2 = ".jump_mode_hybrid_v2"
     const val MARKER_SMART_FAKE_V3 = ".jump_mode_smart_fake_v3"
+    const val MARKER_ANTI_RISK_V4 = ".anti_risk_hardening_v4"
 
     @JvmStatic
     fun applyOnceIfNeeded(
@@ -104,6 +105,36 @@ object FakeJumpConfigMigration {
             try {
                 if (!configDir.exists()) configDir.mkdirs()
                 marker.writeText("migratedAt=${System.currentTimeMillis()}\n", Charsets.UTF_8)
+            } catch (_: Throwable) {
+                return false
+            }
+        }
+        return persisted
+    }
+
+    @JvmStatic
+    fun applyAntiRiskDefaultsIfNeeded(
+        configDir: File,
+        currentModeCode: Int?,
+        applySafeDefaults: () -> Unit,
+        persistConfig: () -> Boolean
+    ): Boolean {
+        val marker = File(configDir, MARKER_ANTI_RISK_V4)
+        if (marker.exists()) return false
+
+        applySafeDefaults()
+        val persisted = try {
+            persistConfig()
+        } catch (_: Throwable) {
+            false
+        }
+        if (persisted) {
+            try {
+                if (!configDir.exists()) configDir.mkdirs()
+                marker.writeText(
+                    "migratedAt=${System.currentTimeMillis()} prevMode=$currentModeCode\n",
+                    Charsets.UTF_8
+                )
             } catch (_: Throwable) {
                 return false
             }

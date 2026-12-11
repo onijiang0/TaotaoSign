@@ -61,8 +61,14 @@ class CoinTask : ModelTask() {
         val browseSystemBrowse = BooleanModelField("browse_system_task_browse", "逛店铺/逛频道类", true)
         val browseTaskBrowse = BooleanModelField("browse_task_browse", "商品浏览类", true)
         val browseTaskJump = BooleanModelField("browse_task_jump", "端内跳转类", true)
-        val browseTaskExternal = BooleanModelField("browse_task_external", "外部App跳转类(默认虚假跳转)", true,
-            "默认开启并走虚假跳转（不切出淘宝前台）；可在调度设置切换真实跳转。")
+        val browseTaskExternal = BooleanModelField("browse_task_external", "外部App跳转类(防风控默认关)", false,
+            "默认关闭并跳过强回调外部App，消除 REQUEST_SOURCE_REJECT 拒收风险；如需可在调度策略中切换。")
+        val browseCloudsailAd = BooleanModelField(
+            "browse_cloudsail_ad",
+            "高风控广告浏览(好物沉浸看/搜一搜·默认关)",
+            false,
+            "此类任务带 coinSecurity/hdSecurity 校验，纯协议缺少真实落地页签名易触发 1 金币降权，默认跳过保号；开启后强制 16-20 秒随机停留且单次最多 2 轮。"
+        )
         val browseSystemShare = BooleanModelField("browse_system_task_share", "分享助力类(默认关)", false)
         val browseSystemCustomize = BooleanModelField("browse_system_task_customize", "游戏互动类(默认关)", false)
 
@@ -136,6 +142,9 @@ class CoinTask : ModelTask() {
     private var failures = TaskFailureSummary()
     @Volatile
     private var allBonusTiersHandledThisRound: Boolean = false
+    @Volatile
+    private var sessionConfirmedCoins: Long = 0L
+    private var downgradedCoinHits: Int = 0
     private fun logCoinFailure(msg: String) {
         failures.record()
         logCoinWarn(msg)
@@ -162,6 +171,7 @@ class CoinTask : ModelTask() {
         f.addField(browseTaskBrowse)
         f.addField(browseTaskJump)
         f.addField(browseTaskExternal)
+        f.addField(browseCloudsailAd)
         f.addField(browseSystemShare)
         f.addField(browseSystemCustomize)
         return f
@@ -170,6 +180,8 @@ class CoinTask : ModelTask() {
     override suspend fun runSuspend() {
         failures = TaskFailureSummary()
         allBonusTiersHandledThisRound = false
+        sessionConfirmedCoins = 0L
+        downgradedCoinHits = 0
         logCoin("💰 淘金币任务开始")
 
         // 1. 每日签到
@@ -197,7 +209,10 @@ class CoinTask : ModelTask() {
             failures = failures
         )
 
-        logCoin("💰 淘金币任务完成")
+        logCoin(
+            if (sessionConfirmedCoins > 0L) "💰 淘金币任务完成（本轮服务端确认入账 +$sessionConfirmedCoins 淘金币）"
+            else "💰 淘金币任务完成"
+        )
     }
 
     private fun doSign() {
@@ -247,7 +262,12 @@ class CoinTask : ModelTask() {
                 SignReceipt.CONFIRMED -> {
                     Status.setFlagToday(key)
                     journal.resolveForActiveRun(account, "coin-sign", "daily", "sign")
-                    logCoin("✅ 淘金币签到请求成功，$ACTUAL_CREDIT_NOTICE")
+                    val settled = RewardReceiptExtractor.extractSignReward(resp, "淘金币")
+                    settled?.numericAmount?.let { sessionConfirmedCoins += it }
+                    logCoin(
+                        if (settled != null) "✅ 淘金币签到成功，实际到账 +${settled.amount} ${settled.unit}"
+                        else "✅ 淘金币签到请求成功，响应未返回具体到账数，$ACTUAL_CREDIT_NOTICE"
+                    )
                 }
                 SignReceipt.REPEAT -> {
                     Status.setFlagToday(key)
@@ -338,6 +358,8 @@ class CoinTask : ModelTask() {
             var unknownCount = 0
             val todaySkippedTitles = mutableListOf<String>()
             val todayExtCallbackTitles = mutableListOf<String>()
+            val todayCloudsailTitles = mutableListOf<String>()
+            val panelRewardSamples = mutableListOf<CoinDowngradeGuard.PanelRewardSample>()
             val jumpMode = JumpExecutionMode.fromCode(BaseModel.jumpExecutionMode.value)
             val quickReturn = BaseModel.externalCallbackQuickReturn.value
             val policySwitches = TaskAdmissionPolicy.Switches(
@@ -383,8 +405,19 @@ class CoinTask : ModelTask() {
                 }
                 val action = assets.optString("action", "")
                 val actionType = assets.optString("actionType", "")
+                val assetsType = assets.optString("type", "")
                 val androidAppName = assets.optJSONObject("extra")?.optString("androidAppName", "") ?: ""
-                val proto = JumpTaskPolicy.classify(type, actionType, action, title, androidAppName)
+                val proto = JumpTaskPolicy.classify(type, actionType, action, title, androidAppName, assetsType)
+                if (proto == JumpProtocol.CLOUDSAIL_SECURITY_AD && !browseCloudsailAd.value) {
+                    todayCloudsailTitles.add(title)
+                    filteredCount++
+                    continue
+                }
+                RewardReceiptExtractor.extractConfiguredFromTaskJson(t.toString(), "淘金币")?.let { cfg ->
+                    cfg.numericAmount?.let { amt ->
+                        panelRewardSamples.add(CoinDowngradeGuard.PanelRewardSample(id, title, amt, cfg.unit))
+                    }
+                }
                 val isExtCb = proto == JumpProtocol.EXTERNAL_CALLBACK_SWITCH
                 val useFakeForTask = JumpTaskPolicy.shouldUseFakeJump(proto, jumpMode, quickReturn, title, desc)
                 if (Status.hasFlagToday("coin::ext_callback::$id") && useFakeForTask) {
@@ -435,6 +468,9 @@ class CoinTask : ModelTask() {
                 }
             }
 
+            if (todayCloudsailTitles.isNotEmpty()) {
+                logCoin("🛡️ 淘金币高风控广告任务已跳过(${todayCloudsailTitles.size}项，cloudsail/coinSecurity 默认保号跳过)：${todayCloudsailTitles.joinToString("、")}")
+            }
             if (todayExtCallbackTitles.isNotEmpty()) {
                 logCoin("ℹ️ 淘金币外部App跳转跳过(${todayExtCallbackTitles.size}项，需对方App端外回调，当前为虚假跳转不切出)：${todayExtCallbackTitles.joinToString("、")}")
             }
@@ -472,6 +508,16 @@ class CoinTask : ModelTask() {
                 }
             }
 
+            if (Status.hasFlagToday("coin::downgrade_paused")) {
+                logCoinWarn("🛑 今日已触发「1金币」降权保护，已暂停淘金币浏览/跳转任务（建议停跑养号 3-7 天）")
+                return true
+            }
+            CoinDowngradeGuard.detectPanelDowngrade(panelRewardSamples)?.let { reason ->
+                Status.setFlagToday("coin::downgrade_paused")
+                logCoinWarn("🛑 疑似触发淘金币「1金币」风控降权：$reason，已自动暂停今日浏览与跳转任务以保号！")
+                return true
+            }
+
             // 2. 执行待浏览任务；端外强回调真跳转排到本轮最后，避免切出影响前面静默任务。
             val (deferredExternalTasks, silentTasks) = planBrowse.partition { item ->
                 val itemAssets = item.optJSONObject("assets") ?: JSONObject()
@@ -489,6 +535,7 @@ class CoinTask : ModelTask() {
             }
             val orderedBrowse = silentTasks + deferredExternalTasks
             for (t in orderedBrowse) {
+                if (Status.hasFlagToday("coin::downgrade_paused")) break
                 if (RequestManager.isCircuitOpen()) {
                     if (RequestManager.isNetworkPaused()) {
                         logCoin("⏸️ 检测到断网暂停信号，提前结束本轮淘金币任务")
@@ -641,7 +688,10 @@ class CoinTask : ModelTask() {
                 isBizSuccess(res) -> {
                     Status.setFlagToday(key)
                     journal.resolveForActiveRun(account, "coin-award", scene, awardKey)
-                    logCoin("✅ 淘金币领奖请求成功: $id，$ACTUAL_CREDIT_NOTICE")
+                    val expected = RewardReceiptExtractor.extractConfiguredFromTaskJson(t.toString(), "淘金币")
+                    val settled = RewardReceiptExtractor.extractSettledFromResponse(res, id, "淘金币")
+                    settled?.numericAmount?.let { sessionConfirmedCoins += it }
+                    logCoin("✅ 淘金币领奖请求成功: $id，${RewardReceiptExtractor.formatSettlementTail(settled, expected)}")
                 }
                 res.contains("only_auto_award_allowed") -> {
                     Status.setFlagToday(key)
@@ -804,6 +854,7 @@ class CoinTask : ModelTask() {
 
         val extraObj = t.optJSONObject("assets")?.optJSONObject("extra")
         val actionType = t.optJSONObject("assets")?.optString("actionType", "") ?: ""
+        val assetsType = t.optJSONObject("assets")?.optString("type", "") ?: ""
         val androidAppName = extraObj?.optString("androidAppName", "") ?: ""
         val jumpMode = JumpExecutionMode.fromCode(BaseModel.jumpExecutionMode.value)
         val quickReturn = BaseModel.externalCallbackQuickReturn.value
@@ -812,8 +863,14 @@ class CoinTask : ModelTask() {
             actionType = actionType,
             action = action,
             title = title,
-            androidAppName = androidAppName
+            androidAppName = androidAppName,
+            assetsType = assetsType
         )
+        if (protocol == JumpProtocol.CLOUDSAIL_SECURITY_AD && !bypassJumpGate && !browseCloudsailAd.value) {
+            logCoin("🛡️ 淘金币任务[$title] 属于高风控 cloudsail/coinSecurity 广告任务，已默认跳过保号")
+            return
+        }
+        val isCloudsail = protocol == JumpProtocol.CLOUDSAIL_SECURITY_AD
         val useFakeJump = JumpTaskPolicy.shouldUseFakeJump(protocol, jumpMode, quickReturn, title, desc)
         val isQuickFlash = !useFakeJump && JumpTaskPolicy.shouldUseQuickFlashRealJump(protocol, quickReturn, title, desc)
         val stayMs = JumpTaskPolicy.stayDurationMs(protocol, useFakeJump, quickReturn, title, desc)
@@ -834,14 +891,21 @@ class CoinTask : ModelTask() {
             }
         }
 
-        val isJump = protocol != JumpProtocol.IMMERSIVE_BROWSE && taskType != "system_task_sign"
+        val isJump = protocol != JumpProtocol.IMMERSIVE_BROWSE &&
+            protocol != JumpProtocol.CLOUDSAIL_SECURITY_AD &&
+            taskType != "system_task_sign"
 
-        if (isJump && !isExternalCallback && !bypassJumpGate && !browseTaskJump.value) {
+        if ((isJump || isCloudsail) && !isExternalCallback && !bypassJumpGate && !browseTaskJump.value) {
             logCoin("淘金币任务[$title] 为端内跳转类，已由设置关闭 (跳过)")
             return
         }
 
-        val runs = Math.min(remain, if (isJump) 10 else 5)
+        val maxPerRun = when {
+            isCloudsail -> 2
+            isJump -> 3
+            else -> 3
+        }
+        val runs = Math.min(remain, maxPerRun)
         val maxTimes: Int? = t.optJSONObject("progress")?.let { p ->
             if (p.has("maxTimes")) p.optInt("maxTimes", -1).takeIf { it > 0 } else null
         }
@@ -913,8 +977,8 @@ class CoinTask : ModelTask() {
                         }
                         break
                     }
-                    logCoin("🎭 淘金币网赚视频任务[$title] 伪装停留 7秒（前台不切出）...")
-                    delay(7000L)
+                    logCoin("🎭 淘金币网赚视频任务[$title] 伪装停留 ${DurationFormatter.format(stayMs)}（前台不切出）...")
+                    delay(stayMs)
                     if (!sessionValid()) { logCoinFailure("淘宝账号已变化，停止结算"); break }
                     val finishReq = JumpTaskPolicy.buildWangzhuanRequest(
                         ability = "task-undertake-finish",
@@ -937,14 +1001,17 @@ class CoinTask : ModelTask() {
                         board = "coin",
                         taskTitle = title,
                         target = "wangzhuan://video",
-                        stayMs = 7000L,
+                        stayMs = stayMs,
                         outcome = if (finishOk) "PASS" else "CHECK"
                     )
                     if (finishOk) {
                         Status.setFlagToday(runKey)
                         AsacManager.reportCredentialSuccess()
                         onTaskProgressed?.invoke()
-                        logCoin("✅ 淘金币网赚视频任务[$title] 第${serverRound + 1}次伪装结算成功，$ACTUAL_CREDIT_NOTICE")
+                        val expectedCfg = RewardReceiptExtractor.extractConfiguredFromTaskJson(t.toString(), "淘金币")
+                        val settled = RewardReceiptExtractor.extractSettledFromResponse(finishResp, deliveryId, "淘金币")
+                        settled?.numericAmount?.let { sessionConfirmedCoins += it }
+                        logCoin("✅ 淘金币网赚视频任务[$title] 第${serverRound + 1}次伪装结算成功，${RewardReceiptExtractor.formatSettlementTail(settled, expectedCfg)}")
                     } else if (finishResp.contains("REQUEST_SOURCE_REJECT", ignoreCase = true) ||
                         finishResp.contains("FROM_FILTER_NOT_HIT", ignoreCase = true)
                     ) {
@@ -955,18 +1022,18 @@ class CoinTask : ModelTask() {
                         logCoinFailure("淘金币网赚视频任务[$title] 结算未确认")
                         break
                     }
-                    if (r + 1 < runs) TaskDelays.waitBetween(category = false, minimumMs = 4000L)
+                    if (r + 1 < runs) TaskDelays.waitBetween(category = false, minimumMs = 8000L)
                     continue
                 }
 
                 if (protocol == JumpProtocol.INSTANT_CLICK_JUMP) {
-                    logCoin("🎭 淘金币跳转任务[$title] 即点即结伪装中（前台不切出）...")
-                    delay(1200L)
+                    logCoin("🎭 淘金币跳转任务[$title] 即点即结伪装中（${DurationFormatter.format(stayMs)}，前台不切出）...")
+                    delay(stayMs)
                     ActivityJumpHelper.recordProtocolAudit(
                         board = "coin",
                         taskTitle = title,
                         target = "s.click.taobao.com",
-                        stayMs = 1200L,
+                        stayMs = stayMs,
                         outcome = "PASS"
                     )
                 } else {
@@ -1150,7 +1217,7 @@ class CoinTask : ModelTask() {
                     } else if (taskType == "system_task_sign") {
                         logCoin("淘金币每日来访任务[$title] 页面停留模拟中 (${configuredStaySec}秒)...")
                         delay(configuredStaySec * 1000L)
-                    } else if (isJump) {
+                    } else if (isJump && !isCloudsail && !JumpTaskPolicy.isTimedBrowseJump(title, desc)) {
                         if (useFakeJump && FakeJumpCoordinator.isDispatchableExternalScheme(action)) {
                             ActivityJumpHelper.simulateFakeJump(
                                 resolvedAction = action,
@@ -1170,9 +1237,10 @@ class CoinTask : ModelTask() {
                             )
                         }
                     } else {
-                        logCoin("淘金币浏览任务[$title] 沉浸浏览中 (15秒)...")
+                        val dwellSec = RandomUtil.nextInt(16, 20)
+                        logCoin("淘金币${if (isCloudsail) "广告" else ""}浏览任务[$title] 沉浸浏览中 (${dwellSec}秒)...")
                         when (BrowseHeartbeat.sendHeartbeatsWithOutcome(
-                            durationSec = 15,
+                            durationSec = dwellSec,
                             asac = latestAsac,
                             title = title,
                             bizCode = "coinTown",
@@ -1198,7 +1266,9 @@ class CoinTask : ModelTask() {
                 }
 
                 // A3: 获取期望收益文案
-                val expectedText = extractConfiguredCoinReward(t).ifEmpty { "淘金币" }
+                val expectedConfigured = RewardReceiptExtractor.extractConfiguredFromTaskJson(t.toString(), "淘金币")
+                val expectedText = expectedConfigured?.let { "${it.amount} ${it.unit}" }
+                    ?: extractConfiguredCoinReward(t).ifEmpty { "淘金币" }
                 logCoin("淘金币任务[$title] 第${serverRound + 1}次结算请求已提交 (期望: $expectedText)...")
 
                 // B1: 结算与凭证更新封装为 NonCancellable 原子段
@@ -1206,6 +1276,7 @@ class CoinTask : ModelTask() {
                 var persistentBlocked = false
                 var settleSourceLimit = false
                 var lastTriggerResp = ""
+                val submitStartMs = System.currentTimeMillis()
                 val (isSucc, isIdemp, isRej, isLimit, ecMsg) = withContext(NonCancellable) {
                     // 4. trigger (浏览/跳转达标后进行单次结算发奖)
                     val t2 = JSONObject().apply {
@@ -1223,9 +1294,6 @@ class CoinTask : ModelTask() {
                         put("bizCode", "taoCoin")
                         put("subBizCode", "town")
                         put("isReportExposure", "true")
-                        if (isJump) {
-                            put("awardExtra", "undefined")
-                        }
                     }
                     // 先保存待复查状态：提交后进程退出或响应丢失时也不能盲目重发。
                     if (!sessionValid() || !pendingJournal.tryBeginCoin(pendingAccount, sceneId, deliveryId, id, pendingRound)) {
@@ -1252,7 +1320,6 @@ class CoinTask : ModelTask() {
                     val limit = res.contains("reach_upper_limit") || res.contains("REACH_UPPER_LIMIT")
                     if (succ) {
                         Status.setFlagToday(runKey)
-                        logCoin("淘金币任务[$title] 第${serverRound + 1}次结算请求成功，正在复查服务端进度；奖励到账尚未确认")
                     }
                     CoinTriggerResult(succ, idemp, rej, limit, if (res.length > 80) res.substring(0, 80) else res)
                 }
@@ -1263,6 +1330,7 @@ class CoinTask : ModelTask() {
                 }
                 if (isSucc) {
                     AsacManager.reportCredentialSuccess()
+                    var itemReviewResp: String? = null
                     var reviewedModel: JSONObject? = try {
                         queryItemModel(JSONObject(lastTriggerResp).optJSONObject("data"), deliveryId)
                     } catch (_: Throwable) { null }
@@ -1278,11 +1346,12 @@ class CoinTask : ModelTask() {
                             put("from", "page")
                             if (originQueryId.isNotEmpty()) put("originQueryId", originQueryId)
                         }
-                        val itemReviewResp = RequestManager.requestString("mtop.taobao.pentaprism.scene.queryItem", itemReviewReq.toString(), version = "1.0", needEcode = true)
+                        val respItem = RequestManager.requestString("mtop.taobao.pentaprism.scene.queryItem", itemReviewReq.toString(), version = "1.0", needEcode = true)
+                        itemReviewResp = respItem
                         try {
-                            queryItemModel(JSONObject(itemReviewResp).optJSONObject("data"), deliveryId)?.let { reviewedModel = it }
+                            queryItemModel(JSONObject(respItem).optJSONObject("data"), deliveryId)?.let { reviewedModel = it }
                         } catch (_: Throwable) {}
-                        review = CoinProgressReview.classify(itemReviewResp, deliveryId, beforeProgress)
+                        review = CoinProgressReview.classify(respItem, deliveryId, beforeProgress)
                     }
                     if (review == CoinProgressReview.Result.UNCONFIRMED) {
                         val reviewReq = JSONObject().apply {
@@ -1310,6 +1379,22 @@ class CoinTask : ModelTask() {
                             m.optJSONObject("taskParams")?.optString("autoAward", "") == "true"
                         !auto && (st == "CAN_AWARD" || st == "WAIT_AWARD")
                     }
+                    val settled = RewardReceiptExtractor.extractSettledFromResponse(lastTriggerResp, deliveryId, "淘金币", 0L)
+                        ?: itemReviewResp?.let {
+                            RewardReceiptExtractor.extractSettledFromResponse(it, deliveryId, "淘金币", submitStartMs)
+                        }
+                    val rewardTail = RewardReceiptExtractor.formatSettlementTail(settled, expectedConfigured)
+                    if (settled?.isConfirmedSent == true) {
+                        settled.numericAmount?.let { sessionConfirmedCoins += it }
+                    }
+                    var trippedDowngrade = false
+                    if (CoinDowngradeGuard.isSettledOneCoin(settled)) {
+                        downgradedCoinHits++
+                        if (CoinDowngradeGuard.shouldTripOnSettlement(downgradedCoinHits, expectedConfigured, settled)) {
+                            Status.setFlagToday("coin::downgrade_paused")
+                            trippedDowngrade = true
+                        }
+                    }
                     when (review) {
                         CoinProgressReview.Result.COMPLETE -> {
                             Status.setFlagToday("coin::done::$id")
@@ -1318,8 +1403,11 @@ class CoinTask : ModelTask() {
                             if (readyAwardModel != null && coinAward.value) {
                                 doAward(readyAwardModel)
                             }
-                            logCoin("🎯 淘金币任务[$title] 服务端复查确认已达上限；奖励到账尚未确认")
+                            logCoin("🎯 淘金币任务[$title] 服务端复查确认已达上限；$rewardTail")
                             onTaskProgressed?.invoke()
+                            if (trippedDowngrade) {
+                                logCoinWarn("🛑 检测到淘金币实际到账仅 +1 淘金币（疑似风控降权），已自动熔断暂停今日淘金币浏览与跳转任务以保护账号！")
+                            }
                             break
                         }
                         CoinProgressReview.Result.ADVANCED -> {
@@ -1339,11 +1427,15 @@ class CoinTask : ModelTask() {
                             if (readyAwardModel != null && coinAward.value) {
                                 doAward(readyAwardModel)
                             }
-                            logCoin("✅ 淘金币任务[$title] 服务端复查确认进度推进 ($nextTimes/${maxTimes ?: "?"})；奖励到账尚未确认")
+                            logCoin("✅ 淘金币任务[$title] 服务端复查确认进度推进 ($nextTimes/${maxTimes ?: "?"})；$rewardTail")
                             onTaskProgressed?.invoke()
+                            if (trippedDowngrade) {
+                                logCoinWarn("🛑 检测到淘金币实际到账仅 +1 淘金币（疑似风控降权），已自动熔断暂停今日淘金币浏览与跳转任务以保护账号！")
+                                break
+                            }
                         }
                         CoinProgressReview.Result.UNCONFIRMED -> {
-                            logCoinFailure("淘金币任务[$title] 结算请求成功，但服务端进度未确认、奖励到账未确认；停止后续轮次")
+                            logCoinFailure("淘金币任务[$title] 结算请求成功，但服务端进度未确认；$rewardTail；停止后续轮次")
                             break
                         }
                     }
@@ -1401,7 +1493,12 @@ class CoinTask : ModelTask() {
                 }
 
                 // B4: 平滑随机轮间延时
-                if (r + 1 < runs) TaskDelays.waitBetween(category = false, minimumMs = if (isJump) 4000L else 6000L)
+                if (r + 1 < runs) {
+                    TaskDelays.waitBetween(
+                        category = false,
+                        minimumMs = if (isCloudsail) 15_000L else if (isJump) 8_000L else 10_000L
+                    )
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
@@ -1489,7 +1586,9 @@ class CoinTask : ModelTask() {
 
                     val rewards = sub.optJSONArray("rewards")
                     val rResult = rewards?.optJSONObject(0)?.optJSONObject("result")
-                    val coinAmount = rResult?.optString("displayMaxCount", "")
+                    val coinAmount = rResult?.optString("displayFinalCount", "")
+                        ?.ifEmpty { rResult.optString("finalCount", "") }
+                        ?.ifEmpty { rResult.optString("displayMaxCount", "") }
                         ?.ifEmpty { rResult.optString("baseCount", "") }
                         ?.ifEmpty { rResult.optString("amount", "") }
                         ?: ""
@@ -1592,7 +1691,10 @@ class CoinTask : ModelTask() {
                         isRealSuccess -> {
                             Status.setFlagToday(bkey)
                             journal.resolveForActiveRun(account, "coin-award", awardScene, awardKey)
-                            logCoin("✅ 淘金币今日累计奖励第 $awardIdx 档领取请求成功，$ACTUAL_CREDIT_NOTICE")
+                            val expectedBonus = RewardReceiptExtractor.extractConfiguredFromTaskJson(sub.toString(), "淘金币")
+                            val settledBonus = RewardReceiptExtractor.extractSettledFromResponse(ares, bDid, "淘金币")
+                            settledBonus?.numericAmount?.let { sessionConfirmedCoins += it }
+                            logCoin("✅ 淘金币今日累计奖励第 $awardIdx 档领取成功，${RewardReceiptExtractor.formatSettlementTail(settledBonus, expectedBonus)}")
                         }
                         ares.contains("only_auto_award_allowed") -> {
                             Status.setFlagToday(bkey)

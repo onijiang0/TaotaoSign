@@ -9,6 +9,7 @@ import com.mangi.taotaosign.model.ModelFields
 import com.mangi.taotaosign.model.ModelGroup
 import com.mangi.taotaosign.model.modelFieldExt.BooleanModelField
 import com.mangi.taotaosign.util.ActivityJumpHelper
+import com.mangi.taotaosign.util.DurationFormatter
 import com.mangi.taotaosign.util.FakeJumpCoordinator
 import com.mangi.taotaosign.util.InteractiveTaskFilter
 import com.mangi.taotaosign.util.JumpExecutionMode
@@ -55,7 +56,7 @@ class D11Task(private val singleTitle: String? = null, private val bound: D11Bou
         val d11Do = BooleanModelField("d11_do", "执行双11任务", false, "开启后会先查询，再执行活动任务；关闭后不会执行或领取奖励。")
         val d11TaskBrowse = BooleanModelField("d11_task_browse", "商品与店铺浏览类", true)
         val d11TaskJump = BooleanModelField("d11_task_jump", "端内跳转其他应用类(逛庄园/农场等)", true)
-        val d11TaskExternal = BooleanModelField("d11_task_external", "外部App跳转类(默认虚假跳转)", true, "默认开启并走虚假跳转（不切出淘宝前台）；可在调度设置切换真实跳转。")
+        val d11TaskExternal = BooleanModelField("d11_task_external", "外部App跳转类(防风控默认关)", false, "默认关闭并跳过强回调外部App，消除 REQUEST_SOURCE_REJECT 拒收风险；可在调度策略中切换。")
         val d11Award = BooleanModelField("d11_award", "双11奖励自动领取", true)
         val d11TaskShare = BooleanModelField("d11_task_share", "分享助力类(做不了默认关)", false)
         val d11TaskGame = BooleanModelField("d11_task_game", "游戏互动类(做不了默认关)", false)
@@ -386,6 +387,7 @@ class D11Task(private val singleTitle: String? = null, private val bound: D11Bou
             val actionType = item.optJSONObject("assets")?.optString("actionType", "") ?: ""
 
             val desc = item.optJSONObject("assets")?.optString("desc", "") ?: ""
+            val assetsType = item.optJSONObject("assets")?.optString("type", "") ?: ""
             val androidAppName = item.optJSONObject("assets")?.optJSONObject("extra")?.optString("androidAppName", "") ?: ""
             val d11Decision = TaskAdmissionPolicy.evaluate(
                 TaskAdmissionPolicy.Descriptor(
@@ -426,7 +428,8 @@ class D11Task(private val singleTitle: String? = null, private val bound: D11Bou
                 actionType = actionType,
                 action = action,
                 title = title,
-                androidAppName = androidAppName
+                androidAppName = androidAppName,
+                assetsType = assetsType
             )
             if (JumpTaskPolicy.shouldSkip(protocol, jumpMode)) {
                 logD11("ℹ️ 双11活动项[$title] 需第三方App端外回调，已按「${jumpMode.label}」策略跳过")
@@ -588,8 +591,10 @@ class D11Task(private val singleTitle: String? = null, private val bound: D11Bou
                         } catch (_: Throwable) {}
                     }
 
-                    // 3. 停留与浏览：按跳转执行策略选择虚假跳转（保持前台）或真实拉起；内部浏览等待 15 秒
-                    val useFakeJump = JumpTaskPolicy.shouldUseFakeJump(protocol, jumpMode)
+                    // 3. 停留与浏览：按跳转执行策略选择虚假跳转（保持前台）或真实拉起；随机化拟人停留
+                    val quickReturn = BaseModel.externalCallbackQuickReturn.value
+                    val useFakeJump = JumpTaskPolicy.shouldUseFakeJump(protocol, jumpMode, quickReturn, title, desc)
+                    val stayMs = JumpTaskPolicy.stayDurationMs(protocol, useFakeJump, quickReturn, title, desc)
                     var externalCompleted = false
                     if (isThirdPartyApp) {
                         val landingUrl = params.optString("landingUrl", "")
@@ -598,14 +603,15 @@ class D11Task(private val singleTitle: String? = null, private val bound: D11Bou
                         val jumped = com.mangi.taotaosign.util.ActivityJumpHelper.jumpToExternalApp(
                             resolvedAction = action,
                             landingUrl = landingUrl,
-                            stayDurationMs = 4500L,
+                            stayDurationMs = stayMs,
                             fakeJump = useFakeJump,
                             board = "d11",
-                            taskTitle = title
+                            taskTitle = title,
+                            quickFlash = !useFakeJump && JumpTaskPolicy.shouldUseQuickFlashRealJump(protocol, quickReturn, title, desc)
                         ) { logD11(it) }
                         if (!jumped) {
-                            logD11("活动项[$title] 第 $round/$loopCount 轮 外部跳转模拟中(5.2秒)...")
-                            delay(5200L)
+                            logD11("活动项[$title] 第 $round/$loopCount 轮 外部跳转模拟中(${DurationFormatter.format(stayMs)})...")
+                            delay(stayMs)
                         } else {
                             // 外部应用跳转并自动切回后，先查验服务端是否已达成完成(如闲鱼/百度由端外直接结算)
                             try {
@@ -617,7 +623,8 @@ class D11Task(private val singleTitle: String? = null, private val bound: D11Bou
                                         checkProg?.optString("status") == "CURRENT_COMPLETE" ||
                                         checkProg?.optBoolean("reachLimit", false) == true
                                 if (checkComplete) {
-                                    logD11("✅ 活动项[$title] 外部跳转已由服务端确认完成，$ACTUAL_CREDIT_NOTICE")
+                                    val settledExt = RewardReceiptExtractor.extractSettledFromResponse(checkResp, did, "能量")
+                                    logD11("✅ 活动项[$title] 外部跳转已由服务端确认完成，${RewardReceiptExtractor.formatSettlementTail(settledExt)}")
                                     curTimes = maxTimes
                                     serverConfirmedComplete = true
                                     Status.setFlagToday("d11::done::$sceneId::$did")
@@ -630,24 +637,24 @@ class D11Task(private val singleTitle: String? = null, private val bound: D11Bou
                         if (useFakeJump && FakeJumpCoordinator.isDispatchableExternalScheme(action)) {
                             ActivityJumpHelper.simulateFakeJump(
                                 resolvedAction = action,
-                                stayDurationMs = 5200L,
+                                stayDurationMs = stayMs,
                                 board = "d11",
                                 taskTitle = title
                             ) { logD11(it) }
                         } else {
-                            logD11("🎭 活动项[$title] 第 $round/$loopCount 轮 端内跳转伪装停留(5.2秒，前台不切出)...")
-                            delay(5200L)
+                            logD11("🎭 活动项[$title] 第 $round/$loopCount 轮 端内跳转伪装停留(${DurationFormatter.format(stayMs)}，前台不切出)...")
+                            delay(stayMs)
                             ActivityJumpHelper.recordProtocolAudit(
                                 board = "d11",
                                 taskTitle = title,
                                 target = FakeJumpCoordinator.describeTarget(action, ""),
-                                stayMs = 5200L,
+                                stayMs = stayMs,
                                 outcome = "PASS"
                             )
                         }
                     } else {
-                        logD11("活动项[$title] 第 $round/$loopCount 轮 执行沉浸式浏览(15秒)...")
-                        delay(15000L)
+                        logD11("活动项[$title] 第 $round/$loopCount 轮 执行沉浸式浏览(${DurationFormatter.format(stayMs)})...")
+                        delay(stayMs)
                     }
 
                     if (externalCompleted) break
@@ -676,9 +683,6 @@ class D11Task(private val singleTitle: String? = null, private val bound: D11Bou
                             put("samplingRate", currentParams.optString("samplingRate", "10000"))
                             if (originQueryId.isNotEmpty()) put("originQueryId", originQueryId)
                             put("isReportExposure", "true")
-                            if (isExternalJump) {
-                                put("awardExtra", "undefined")
-                            }
                         }
                         if (!pendingJournal.tryBegin(pendingAccount, "d11", sceneId, did)) {
                             pendingBlocked = true
@@ -704,7 +708,9 @@ class D11Task(private val singleTitle: String? = null, private val bound: D11Bou
                         val limit = ec.contains("reach_upper_limit") || compResp.contains("REACH_UPPER_LIMIT")
 
                         if (succ) {
-                            logD11("活动项[$title] 第 $round 轮结算响应成功，正在复查服务端进度；$ACTUAL_CREDIT_NOTICE")
+                            val expectedD11 = RewardReceiptExtractor.extractConfiguredFromTaskJson(item.toString(), "能量")
+                            val settledD11 = RewardReceiptExtractor.extractSettledFromResponse(compResp, did, "能量")
+                            logD11("活动项[$title] 第 $round 轮结算响应成功，${RewardReceiptExtractor.formatSettlementTail(settledD11, expectedD11)}")
 
                             run {
                                 // 即使预计为最后一轮，也必须读取服务端状态。
@@ -986,7 +992,9 @@ class D11Task(private val singleTitle: String? = null, private val bound: D11Bou
                         }
                         ec.equals("success", ignoreCase = true) || resp.contains("\"errorCode\":\"success\"") -> {
                             Status.setFlagToday("d11::award::$sceneId::$did")
-                            logD11("✅ 活动项[$title] 领奖请求成功，$ACTUAL_CREDIT_NOTICE")
+                            val expectedAward = RewardReceiptExtractor.extractConfiguredFromTaskJson(item.toString(), "能量")
+                            val settledAward = RewardReceiptExtractor.extractSettledFromResponse(resp, did, "能量")
+                            logD11("✅ 活动项[$title] 领奖请求成功，${RewardReceiptExtractor.formatSettlementTail(settledAward, expectedAward)}")
                         }
                         resp.contains("only_auto_award_allowed") -> {
                             Status.setFlagToday("d11::award::$sceneId::$did")

@@ -86,6 +86,26 @@ class JumpTaskPolicyTest {
         }
 
         assertEquals(
+            JumpProtocol.CLOUDSAIL_SECURITY_AD,
+            JumpTaskPolicy.classify(
+                taskType = "task_jump",
+                actionType = "ACTION_ND",
+                action = "https://ku.m.taobao.com/wow?coinSecurityDeliveryId=89139&hdSecurity=abc",
+                title = "浏览超多好物",
+                assetsType = "cloudsail"
+            )
+        )
+        assertEquals(
+            JumpProtocol.CLOUDSAIL_SECURITY_AD,
+            JumpTaskPolicy.classify(
+                taskType = "task_jump",
+                actionType = "VISIT",
+                action = "https://kus.m.taobao.com/page?stay_track_bucket=1",
+                title = "好物沉浸看"
+            )
+        )
+
+        assertEquals(
             JumpProtocol.IMMERSIVE_BROWSE,
             JumpTaskPolicy.classify("system_task_browse", "VISIT", "https://pages.tmall.com/wow/z/tmt/coin", "淘金币趣味课堂")
         )
@@ -127,37 +147,47 @@ class JumpTaskPolicyTest {
         assertTrue(JumpTaskPolicy.shouldUseFakeJump(JumpProtocol.INSTANT_CLICK_JUMP, JumpExecutionMode.ALL_REAL))
         assertFalse(JumpTaskPolicy.isDefaultFakeMode(JumpExecutionMode.ALL_REAL.code))
         assertTrue(JumpTaskPolicy.isDefaultFakeMode(JumpExecutionMode.SMART_FAKE.code))
-        assertEquals(JumpExecutionMode.SMART_FAKE, JumpExecutionMode.fromCode(null))
+        assertEquals(JumpExecutionMode.FAKE_ONLY_SKIP_CALLBACK, JumpExecutionMode.fromCode(null))
+        assertTrue(JumpTaskPolicy.shouldUseFakeJump(JumpProtocol.CLOUDSAIL_SECURITY_AD, JumpExecutionMode.HYBRID_CALLBACK_REAL))
+        assertTrue(JumpTaskPolicy.shouldUseFakeJump(JumpProtocol.CLOUDSAIL_SECURITY_AD, JumpExecutionMode.ALL_REAL))
     }
 
     @Test
-    fun quickFlashSwitchOnlyTargetsUntimedExternalCallbacks() {
+    fun stayDurationsAreRandomizedAndHumanizedByProtocol() {
         assertTrue(JumpTaskPolicy.isTimedBrowseJump("浏览15秒得金币"))
         assertTrue(JumpTaskPolicy.isTimedBrowseJump("逛精选页面", "停留10秒即可领奖"))
         assertFalse(JumpTaskPolicy.isTimedBrowseJump("逛支付宝会员频道"))
         assertFalse(JumpTaskPolicy.isTimedBrowseJump("去蚂蚁庄园逛逛哟"))
         assertFalse(JumpTaskPolicy.isTimedBrowseJump("好物沉浸看"))
 
-        // 方案2开启(quickReturnEnabled = true) + 默认SMART_FAKE(0):
-        // 无倒计时端外强回调走 1.2s 快闪真跳并延迟到本轮最后
+        // 方案2开启(quickReturnEnabled = true) + SMART_FAKE(0):
+        // 无倒计时端外强回调走 2.5~4.0s 真跳并延迟到本轮最后（不再 1.2s 极速闪切）
         assertTrue(JumpTaskPolicy.shouldUseQuickFlashRealJump(JumpProtocol.EXTERNAL_CALLBACK_SWITCH, true, "逛支付宝会员频道"))
         assertFalse(JumpTaskPolicy.shouldUseFakeJump(JumpProtocol.EXTERNAL_CALLBACK_SWITCH, JumpExecutionMode.SMART_FAKE, true, "逛支付宝会员频道"))
-        assertEquals(1200L, JumpTaskPolicy.stayDurationMs(JumpProtocol.EXTERNAL_CALLBACK_SWITCH, false, true, "逛支付宝会员频道"))
+        val quickFlashStay = JumpTaskPolicy.stayDurationMs(JumpProtocol.EXTERNAL_CALLBACK_SWITCH, false, true, "逛支付宝会员频道")
+        assertTrue("Expected 2500..4000ms but was $quickFlashStay", quickFlashStay in 2500L..4000L)
         assertTrue(JumpTaskPolicy.shouldDeferToEndOfRound(JumpProtocol.EXTERNAL_CALLBACK_SWITCH, JumpExecutionMode.SMART_FAKE, true, "逛支付宝会员频道"))
 
-        // 端内/阿里生态可伪装跳转不受开关影响，继续静默假跳且提速到 2.0s，不延后
+        // cloudsail 安全广告与沉浸浏览均为 16~20s，绝不能降为 2s
+        val cloudsailStay = JumpTaskPolicy.stayDurationMs(JumpProtocol.CLOUDSAIL_SECURITY_AD, true, true, "好物沉浸看")
+        assertTrue("Expected 16000..20000ms but was $cloudsailStay", cloudsailStay in 16000L..20000L)
+
+        // 端内/阿里生态可伪装跳转拟人化 6~10s（不再固定 2s）
         assertTrue(JumpTaskPolicy.shouldUseFakeJump(JumpProtocol.ECOSYSTEM_FAKEABLE_JUMP, JumpExecutionMode.SMART_FAKE, true, "去淘宝特价版逛一逛"))
-        assertEquals(2000L, JumpTaskPolicy.stayDurationMs(JumpProtocol.ECOSYSTEM_FAKEABLE_JUMP, true, true, "去淘宝特价版逛一逛"))
-        assertEquals(2000L, JumpTaskPolicy.stayDurationMs(JumpProtocol.ECOSYSTEM_FAKEABLE_JUMP, true, true, "好物沉浸看"))
+        val ecoStay = JumpTaskPolicy.stayDurationMs(JumpProtocol.ECOSYSTEM_FAKEABLE_JUMP, true, true, "去淘宝特价版逛一逛")
+        assertTrue("Expected 6000..10000ms but was $ecoStay", ecoStay in 6000L..10000L)
         assertFalse(JumpTaskPolicy.shouldDeferToEndOfRound(JumpProtocol.ECOSYSTEM_FAKEABLE_JUMP, JumpExecutionMode.SMART_FAKE, true, "去淘宝特价版逛一逛"))
 
-        // 带浏览N秒的端外任务不走快闪真跳（保持虚假跳转）
+        // 带浏览N秒的端外任务不走快闪真跳（保持静默停留 16~20s）
         assertFalse(JumpTaskPolicy.shouldUseQuickFlashRealJump(JumpProtocol.EXTERNAL_CALLBACK_SWITCH, true, "去支付宝浏览15秒"))
         assertTrue(JumpTaskPolicy.shouldUseFakeJump(JumpProtocol.EXTERNAL_CALLBACK_SWITCH, JumpExecutionMode.SMART_FAKE, true, "去支付宝浏览15秒"))
+        val timedExtStay = JumpTaskPolicy.stayDurationMs(JumpProtocol.EXTERNAL_CALLBACK_SWITCH, true, true, "去支付宝浏览15秒")
+        assertTrue("Expected 16000..20000ms but was $timedExtStay", timedExtStay in 16000L..20000L)
 
-        // 方案1默认关闭(quickReturnEnabled = false) + SMART_FAKE(0): 全部走 2.0s 静默假跳且不延后
+        // 方案1默认关闭(quickReturnEnabled = false) + SMART_FAKE(0): 无倒计时端外强回调 6~9.5s，不延后
         assertTrue(JumpTaskPolicy.shouldUseFakeJump(JumpProtocol.EXTERNAL_CALLBACK_SWITCH, JumpExecutionMode.SMART_FAKE, false, "逛支付宝会员频道"))
-        assertEquals(2000L, JumpTaskPolicy.stayDurationMs(JumpProtocol.EXTERNAL_CALLBACK_SWITCH, true, false, "逛支付宝会员频道"))
+        val untimedExtStay = JumpTaskPolicy.stayDurationMs(JumpProtocol.EXTERNAL_CALLBACK_SWITCH, true, false, "逛支付宝会员频道")
+        assertTrue("Expected 6000..9500ms but was $untimedExtStay", untimedExtStay in 6000L..9500L)
         assertFalse(JumpTaskPolicy.shouldDeferToEndOfRound(JumpProtocol.EXTERNAL_CALLBACK_SWITCH, JumpExecutionMode.SMART_FAKE, false, "逛支付宝会员频道"))
     }
 

@@ -5,17 +5,18 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.net.URLDecoder
 import java.util.Locale
+import kotlin.random.Random
 
 enum class JumpExecutionMode(val code: Int, val label: String) {
-    SMART_FAKE(0, "全部虚假跳转（默认·前台不切出）"),
-    FAKE_ONLY_SKIP_CALLBACK(1, "仅伪装可完成项（跳过强回调App）"),
-    HYBRID_CALLBACK_REAL(2, "混合模式（强回调才拉起外部App）"),
+    SMART_FAKE(0, "全部静默伪装（含强回调·风险较高）"),
+    FAKE_ONLY_SKIP_CALLBACK(1, "仅伪装端内可完成项（默认·跳过强回调App）"),
+    HYBRID_CALLBACK_REAL(2, "混合模式（强回调拉起外部App）"),
     ALL_REAL(3, "全部真实跳转");
 
     companion object {
         val labels: Array<String?> = entries.map { it.label }.toTypedArray()
 
-        fun fromCode(code: Int?): JumpExecutionMode = entries.firstOrNull { it.code == code } ?: SMART_FAKE
+        fun fromCode(code: Int?): JumpExecutionMode = entries.firstOrNull { it.code == code } ?: FAKE_ONLY_SKIP_CALLBACK
     }
 }
 
@@ -23,6 +24,7 @@ enum class JumpProtocol {
     WANGZHUAN_VIDEO,
     INSTANT_CLICK_JUMP,
     XIANYU_LANDING_JUMP,
+    CLOUDSAIL_SECURITY_AD,
     ECOSYSTEM_FAKEABLE_JUMP,
     EXTERNAL_CALLBACK_SWITCH,
     IMMERSIVE_BROWSE
@@ -59,12 +61,30 @@ object JumpTaskPolicy {
         "大众点评"
     )
 
+    fun isCloudsailSecurityAd(
+        assetsType: String = "",
+        actionType: String = "",
+        action: String = ""
+    ): Boolean {
+        val normType = assetsType.trim()
+        val normActionType = actionType.trim()
+        val normAction = action.trim()
+        return normType.equals("cloudsail", ignoreCase = true) ||
+            normActionType.equals("ACTION_ND", ignoreCase = true) ||
+            normAction.contains("coinSecurityDeliveryId", ignoreCase = true) ||
+            normAction.contains("hdSecurity=", ignoreCase = true) ||
+            normAction.contains("stay_track_bucket", ignoreCase = true) ||
+            normAction.contains("ku.m.taobao.com", ignoreCase = true) ||
+            normAction.contains("kus.m.taobao.com", ignoreCase = true)
+    }
+
     fun classify(
         taskType: String,
         actionType: String,
         action: String,
         title: String,
-        androidAppName: String = ""
+        androidAppName: String = "",
+        assetsType: String = ""
     ): JumpProtocol {
         val normAction = action.trim()
         val normTitle = title.trim()
@@ -104,14 +124,20 @@ object JumpTaskPolicy {
             return JumpProtocol.EXTERNAL_CALLBACK_SWITCH
         }
 
+        if (isCloudsailSecurityAd(assetsType, normActionType, normAction)) {
+            return JumpProtocol.CLOUDSAIL_SECURITY_AD
+        }
+
         val isExplicitBrowse = normType in setOf("task_browse", "system_task_browse")
-        val isEcosystemJump = !isExplicitBrowse && (
-            normType in setOf("task_jump", "system_task_open", "task_open") ||
-                normAction.contains("prismChannel=poplayer", ignoreCase = true) ||
-                normTitle.contains("去逛逛") ||
-                normTitle.contains("打开") ||
-                normTitle.startsWith("去")
-            )
+        if (isExplicitBrowse || isTimedBrowseJump(normTitle, "")) {
+            return JumpProtocol.IMMERSIVE_BROWSE
+        }
+
+        val isEcosystemJump = normType in setOf("task_jump", "system_task_open", "task_open") ||
+            normAction.contains("prismChannel=poplayer", ignoreCase = true) ||
+            normTitle.contains("去逛逛") ||
+            normTitle.contains("打开") ||
+            normTitle.startsWith("去")
         if (isEcosystemJump) {
             return JumpProtocol.ECOSYSTEM_FAKEABLE_JUMP
         }
@@ -145,6 +171,7 @@ object JumpTaskPolicy {
         title: String = "",
         desc: String = ""
     ): Boolean {
+        if (protocol == JumpProtocol.CLOUDSAIL_SECURITY_AD) return true
         if (shouldUseQuickFlashRealJump(protocol, quickReturnEnabled, title, desc)) return false
         return when (mode) {
             JumpExecutionMode.SMART_FAKE -> true
@@ -173,18 +200,27 @@ object JumpTaskPolicy {
         useFakeJump: Boolean,
         quickReturnEnabled: Boolean = false,
         title: String = "",
-        desc: String = ""
+        desc: String = "",
+        random: Random = Random.Default
     ): Long {
         if (!useFakeJump) {
-            return if (shouldUseQuickFlashRealJump(protocol, quickReturnEnabled, title, desc)) 1200L else 4500L
+            return if (shouldUseQuickFlashRealJump(protocol, quickReturnEnabled, title, desc)) {
+                random.nextLong(2_500L, 4_001L)
+            } else {
+                random.nextLong(5_000L, 7_501L)
+            }
         }
         return when (protocol) {
-            JumpProtocol.WANGZHUAN_VIDEO -> 7000L
-            JumpProtocol.INSTANT_CLICK_JUMP -> 1200L
-            JumpProtocol.ECOSYSTEM_FAKEABLE_JUMP -> if (isTimedBrowseJump(title, desc)) 5200L else 2000L
+            JumpProtocol.WANGZHUAN_VIDEO -> random.nextLong(7_500L, 10_501L)
+            JumpProtocol.INSTANT_CLICK_JUMP -> random.nextLong(2_500L, 4_501L)
+            JumpProtocol.CLOUDSAIL_SECURITY_AD, JumpProtocol.IMMERSIVE_BROWSE ->
+                random.nextLong(16_000L, 20_001L)
+            JumpProtocol.ECOSYSTEM_FAKEABLE_JUMP ->
+                if (isTimedBrowseJump(title, desc)) random.nextLong(16_000L, 20_001L)
+                else random.nextLong(6_000L, 10_001L)
             JumpProtocol.EXTERNAL_CALLBACK_SWITCH, JumpProtocol.XIANYU_LANDING_JUMP ->
-                if (isTimedBrowseJump(title, desc)) 4500L else 2000L
-            JumpProtocol.IMMERSIVE_BROWSE -> 15000L
+                if (isTimedBrowseJump(title, desc)) random.nextLong(16_000L, 20_001L)
+                else random.nextLong(6_000L, 9_501L)
         }
     }
 

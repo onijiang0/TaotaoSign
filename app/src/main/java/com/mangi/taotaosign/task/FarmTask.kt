@@ -26,6 +26,7 @@ import com.mangi.taotaosign.util.Log
 
 import com.mangi.taotaosign.util.InteractiveTaskFilter
 import com.mangi.taotaosign.util.Notify
+import com.mangi.taotaosign.util.RandomUtil
 import com.mangi.taotaosign.util.TradeTaskFilter
 import com.mangi.taotaosign.util.maps.UserMap
 import java.io.File
@@ -84,7 +85,7 @@ class FarmTask : ModelTask() {
 
         val farmTaskJump = BooleanModelField("farm_task_jump", "端内跳转模拟类(特价版/闲鱼/拍照等)", true)
 
-        val farmTaskExternal = BooleanModelField("farm_task_external", "外部App跳转类(默认虚假跳转)", true, "默认开启并走虚假跳转（不切出淘宝前台）；可在调度设置切换真实跳转。")
+        val farmTaskExternal = BooleanModelField("farm_task_external", "外部App跳转类(防风控默认关)", false, "默认关闭并跳过强回调外部App，消除 REQUEST_SOURCE_REJECT 拒收风险；可在调度策略中切换。")
 
         val farmTaskShare = BooleanModelField("farm_task_share", "分享助力类(做不了默认关)", false)
 
@@ -155,6 +156,9 @@ class FarmTask : ModelTask() {
         }
         return "领取响应未确认，未标记完成"
     }
+
+    @Volatile
+    private var sessionConfirmedFertilizer: Long = 0L
 
     private fun logFarmFailure(msg: String) {
         failures.record()
@@ -245,6 +249,7 @@ class FarmTask : ModelTask() {
     override suspend fun runSuspend() {
 
         failures = TaskFailureSummary()
+        sessionConfirmedFertilizer = 0L
 
         logFarm("🌱 芭芭农场任务流程启动")
 
@@ -317,7 +322,10 @@ class FarmTask : ModelTask() {
         }
         kotlinx.coroutines.currentCoroutineContext().ensureActive()
         failures.throwIfFailed()
-        logFarm("🌱 芭芭农场任务流程结束")
+        logFarm(
+            if (sessionConfirmedFertilizer > 0L) "🌱 芭芭农场任务流程结束（本轮服务端确认入账 +$sessionConfirmedFertilizer 肥料）"
+            else "🌱 芭芭农场任务流程结束"
+        )
 
     }
 
@@ -1222,7 +1230,9 @@ class FarmTask : ModelTask() {
                     if (isSuccess) {
                         Status.setFlagToday(sKey)
                         journal.resolveForActiveRun(account, "farm-sign", "8773", did)
-                        logFarm("✅ 农场果园立即签到请求成功，$ACTUAL_CREDIT_NOTICE")
+                        val settled = RewardReceiptExtractor.extractSettledFromResponse(tResp, did, "肥料")
+                        settled?.numericAmount?.let { sessionConfirmedFertilizer += it }
+                        logFarm("✅ 农场果园立即签到请求成功，${RewardReceiptExtractor.formatSettlementTail(settled)}")
                     } else if (isRepeat) {
                         Status.setFlagToday(sKey)
                         journal.resolveForActiveRun(account, "farm-sign", "8773", did)
@@ -1382,8 +1392,9 @@ class FarmTask : ModelTask() {
             val extKey = "farm::ext_callback::5387::$did"
             val rkey = "farm::reject::5387::$did"
             val itemAndroidApp = assets.optJSONObject("extra")?.optString("androidAppName", "") ?: ""
+            val itemAssetsType = assets.optString("type", "")
             val itemDesc = assets.optString("desc", "")
-            val itemProto = JumpTaskPolicy.classify(taskType, actionType, action, title, itemAndroidApp)
+            val itemProto = JumpTaskPolicy.classify(taskType, actionType, action, title, itemAndroidApp, itemAssetsType)
             val isExtCb = itemProto == JumpProtocol.EXTERNAL_CALLBACK_SWITCH
             val useFakeForItem = JumpTaskPolicy.shouldUseFakeJump(itemProto, farmJumpMode, quickReturn, title, itemDesc)
 
@@ -1489,7 +1500,8 @@ class FarmTask : ModelTask() {
                         actionType = actionType,
                         androidAppName = farmAndroidApp,
                         allowSkipByMode = true,
-                        desc = farmDesc
+                        desc = farmDesc,
+                        assetsType = itemAssetsType
                     )
                 }
                 if (JumpTaskPolicy.shouldDeferToEndOfRound(itemProto, farmJumpMode, quickReturn, title, farmDesc)) {
@@ -1522,7 +1534,8 @@ class FarmTask : ModelTask() {
                             actionType = actionType,
                             androidAppName = farmAndroidApp,
                             allowSkipByMode = true,
-                            desc = farmDesc
+                            desc = farmDesc,
+                            assetsType = itemAssetsType
                         )
                     }
                     if (JumpTaskPolicy.shouldDeferToEndOfRound(itemProto, farmJumpMode, quickReturn, title, farmDesc)) {
@@ -1787,8 +1800,9 @@ class FarmTask : ModelTask() {
                 }
 
                 // 3. 发送真实浏览心跳（对齐淘宝原生：reportClick -> queryItem -> 心跳停留 -> 单次结算 trigger）
+                val dwellSec = RandomUtil.nextInt(16, 20)
                 when (BrowseHeartbeat.sendHeartbeatsWithOutcome(
-                    durationSec = 15,
+                    durationSec = dwellSec,
                     asac = AsacManager.latestAsac,
                     title = title,
                     bizCode = "farm",
@@ -1864,7 +1878,9 @@ class FarmTask : ModelTask() {
                     val lim = ec.contains("reach_upper_limit") || trigResp.contains("REACH_UPPER_LIMIT")
 
                     if (succ) {
-                        logFarm("✅ 农场任务[$title] 第 $round 轮结算成功，$ACTUAL_CREDIT_NOTICE")
+                        val settled = RewardReceiptExtractor.extractSettledFromResponse(trigResp, did, "肥料")
+                        settled?.numericAmount?.let { sessionConfirmedFertilizer += it }
+                        logFarm("✅ 农场任务[$title] 第 $round 轮结算成功，${RewardReceiptExtractor.formatSettlementTail(settled)}")
                     }
                     FarmTriggerResult(succ, idemp, rej, lim, ec, em)
                 }
@@ -2036,7 +2052,8 @@ class FarmTask : ModelTask() {
         actionType: String = "",
         androidAppName: String = "",
         allowSkipByMode: Boolean = true,
-        desc: String = ""
+        desc: String = "",
+        assetsType: String = ""
     ) {
         val rkey = "farm::reject::$sceneId::$did"
         if (Status.hasFlagToday(rkey)) return
@@ -2071,7 +2088,8 @@ class FarmTask : ModelTask() {
             actionType = actionType,
             action = resolvedAction,
             title = title,
-            androidAppName = androidAppName
+            androidAppName = androidAppName,
+            assetsType = assetsType
         )
         if (allowSkipByMode && JumpTaskPolicy.shouldSkip(protocol, jumpMode)) {
             logFarm("ℹ️ 农场跳转任务[$title] 需第三方App端外回调，已按「${jumpMode.label}」策略跳过")
@@ -2238,7 +2256,6 @@ class FarmTask : ModelTask() {
                 put("subBizCode", "orchard")
                 if (originQueryId.isNotEmpty()) put("originQueryId", originQueryId)
                 put("isReportExposure", "true")
-                put("awardExtra", "undefined")
             }
             val trigResp = RequestManager.requestString("mtop.taobao.pentaprism.scene.trigger", trigReq.toString(), version = "1.0", needEcode = true)
 
@@ -2253,7 +2270,9 @@ class FarmTask : ModelTask() {
             if (isSuccess) {
                 Status.setFlagToday("farm::done::$sceneId::$did")
                 AsacManager.reportCredentialSuccess()
-                logFarm("✅ 农场跳转任务[$title] 结算成功，$ACTUAL_CREDIT_NOTICE")
+                val settled = RewardReceiptExtractor.extractSettledFromResponse(trigResp, did, "肥料")
+                settled?.numericAmount?.let { sessionConfirmedFertilizer += it }
+                logFarm("✅ 农场跳转任务[$title] 结算成功，${RewardReceiptExtractor.formatSettlementTail(settled)}")
             } else if (errorCode.contains("idempotent") || trigResp.contains("IDEMPOTENT_SELECT_ERROR")) {
                 Status.setFlagToday("farm::done::$sceneId::$did")
                 logFarm("ℹ️ 农场跳转任务[$title] 今日已完成过(幂等确认)")
@@ -2372,7 +2391,9 @@ class FarmTask : ModelTask() {
             if (isSuccess) {
                 Status.setFlagToday(skey)
                 journal.resolveForActiveRun(account, "farm-sign", sceneId, did)
-                logFarm("✅ 农场礼包[$title] 领取请求成功，$ACTUAL_CREDIT_NOTICE")
+                val settled = RewardReceiptExtractor.extractSettledFromResponse(trigResp, did, "肥料")
+                settled?.numericAmount?.let { sessionConfirmedFertilizer += it }
+                logFarm("✅ 农场礼包[$title] 领取请求成功，${RewardReceiptExtractor.formatSettlementTail(settled)}")
             } else if (errorCode.contains("idempotent") || errorCode.contains("repeat") || trigResp.contains("IDEMPOTENT_SELECT_ERROR")) {
                 Status.setFlagToday(skey)
                 journal.resolveForActiveRun(account, "farm-sign", sceneId, did)
@@ -2444,7 +2465,9 @@ class FarmTask : ModelTask() {
                 aEc.equals("success", true) -> {
                     Status.setFlagToday(key)
                     journal.resolveForActiveRun(account, "farm-award", sceneId, awardKey)
-                    logFarm("✅ 农场任务[$title] 领奖请求成功，$ACTUAL_CREDIT_NOTICE")
+                    val settled = RewardReceiptExtractor.extractSettledFromResponse(res, did, "肥料")
+                    settled?.numericAmount?.let { sessionConfirmedFertilizer += it }
+                    logFarm("✅ 农场任务[$title] 领奖请求成功，${RewardReceiptExtractor.formatSettlementTail(settled)}")
                 }
                 res.contains("only_auto_award_allowed") -> {
                     Status.setFlagToday(key)
